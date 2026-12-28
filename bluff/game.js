@@ -35,7 +35,7 @@ const Game = (() => {
     return Array.from(name.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,10).join('');
   }
   function create(){
-    return {phase:'lobby',players:[],turn:0,deck:[],judges:[],next:1,pack:'全部',round:null};
+    return {phase:'lobby',players:[],turn:0,uses:[],judges:[],next:1,pack:'全部',round:null};
   }
   function validName(s,name,exclude){
     const n=clean(name);
@@ -53,15 +53,46 @@ const Game = (() => {
   function lobby(s){
     s.phase='lobby';s.round=null;
   }
-  function deal(s,skip=false){
+  // Stable card indices: append new cards, never reorder previous releases.
+  function pool(pack){
+    return CARDS.flatMap((c,i)=>pack==='全部'||c.category===pack?[i]:[]);
+  }
+  function draw(s,preferences){
+    const indices=pool(s.pack);
+    if(!indices.length)throw Error('请重新选择词库');
+    if(!s.uses){
+      // Recover the current bag from a v2 room, before the first v3 draw.
+      s.uses=[];
+      if(s.deck?.length)for(const i of indices){
+        if(i<64&&!s.deck.includes(i))s.uses[i]=1;
+      }
+      if(Number.isInteger(s.last))s.uses[s.last]=1;
+      delete s.deck;
+    }
+    const options=indices.filter(i=>i!==s.last||indices.length===1);
+    // First complete the room's least-used set. Then minimise, in order,
+    // players who recognise this word, players who saw it recently, and ties.
+    const min=Math.min(...options.map(i=>s.uses[i]||0));
+    let best=Infinity,choices=[];
+    for(const i of options){
+      if((s.uses[i]||0)!==min)continue;
+      let cost=0;
+      for(const ranks of preferences){
+        if(ranks?.[i])cost+=preferences.length+1+(ranks[i]===2?1:0);
+      }
+      if(cost<best){choices=[];best=cost}
+      if(cost===best)choices.push(i);
+    }
+    const i=choices[Math.floor(Math.random()*choices.length)];
+    s.uses[i]=min+1;
+    return i;
+  }
+  function deal(s,skip=false,preferences=[]){
     if(s.players.length<3 || s.players.some(p=>!p.online))throw Error('至少要有 3 位玩家，且全员在线');
     if(!skip && !['lobby','result'].includes(s.phase))return;
     if(skip && !['deal','talk'].includes(s.phase))return;
     const ids=s.players.map(p=>p.id);
-    if(!s.deck.length){
-      s.deck=shuffle(CARDS.map((c,i)=>i).filter(i=>s.pack==='全部'||CARDS[i].category===s.pack));
-      if(s.deck.at(-1)===s.last)s.deck.unshift(s.deck.pop());
-    }
+    const index=draw(s,preferences);
     s.judges=s.judges.filter(id=>ids.includes(id));
     if(!s.judges.length){
       s.judges=shuffle(ids);
@@ -69,7 +100,7 @@ const Game = (() => {
     }
     const judge=skip?s.round.judge:s.judges.pop();
     const order=shuffle(ids.filter(id=>id!==judge));
-    const expert=shuffle(order)[0], index=s.deck.pop(), card=CARDS[index];
+    const expert=shuffle(order)[0], card=CARDS[index];
     const prompts=[...shuffle(card.bluffs),...shuffle(extras)];
     const hints={};
     for(const id of order)if(id!==expert)hints[id]=prompts.shift();
@@ -110,5 +141,5 @@ const Game = (() => {
     if(r.hints[id])result.hint=r.hints[id];
     return result;
   }
-  return {clean,create,add,lobby,deal,act,viewFor};
+  return {clean,create,add,lobby,deal,act,viewFor,pool};
 })();

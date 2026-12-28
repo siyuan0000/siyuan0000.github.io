@@ -11,6 +11,7 @@ class Room {
     this.data=data;
     this.ui=ui;
     this.links=new Map();
+    this.avoid=new Map();
     this.host=data.mode==='host';
     this.attempts=0;
     this.open=false;
@@ -41,7 +42,7 @@ class Room {
         const conn=peer.connect(networkPrefix+this.data.code,{reliable:true,serialization:'json'});
         this.conn=conn;
         conn.on('open',()=>{
-          if(active())conn.send({kind:'hello',name:this.data.name,token:this.data.token});
+          if(active())conn.send({kind:'hello',name:this.data.name,token:this.data.token,avoid:this.ui.ranks()});
         });
         conn.on('data',m=>{
           if(!active()||!m)return;
@@ -126,6 +127,8 @@ class Room {
           try{id=Game.add(state,m.name)}catch(e){refuse(e.message);return}
           seats[id]=m.token;
         }else{id=player.id;player.online=true}
+        // Only the linked host receives these coarse flags. No timestamps or play order.
+        this.avoid.set(id,CARDS.map((_,i)=>m.avoid?.[i]===2?2:m.avoid?.[i]===1?1:0));
         const old=this.links.get(id);
         this.links.set(id,conn);old?.close();
         this.ui.changed();return;
@@ -151,9 +154,12 @@ class Room {
     }else{
       state.players=state.players.filter(p=>p.id!==id);delete seats[id];
     }
-    this.links.delete(id);
+    this.links.delete(id);this.avoid.delete(id);
     if(conn){if(conn.open)conn.send({kind:'refused',reason});setTimeout(()=>conn.close(),450)}
     this.ui.changed();
+  }
+  preferences(){
+    return [...this.links.keys()].map(id=>this.avoid.get(id));
   }
   broadcast(){
     for(const [id,conn] of this.links){

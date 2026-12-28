@@ -7,7 +7,7 @@ const path = require('node:path');
 const src = name=>fs.readFileSync(path.join(__dirname,name+'.js'),'utf8');
 const {Game:G,CARDS}=vm.runInNewContext(src('words')+src('game')+';({Game,CARDS})');
 assert.equal(new Set(CARDS.map(c=>c.word)).size,CARDS.length);
-assert.equal(CARDS.length,64);
+assert.equal(CARDS.length,160);
 for(const c of CARDS)assert(c.def && c.py && c.bluffs.length===2 && /^https?:\/\//.test(c.url));
 for(let n=3;n<=10;n++){
   const s=G.create();
@@ -47,9 +47,63 @@ for(let n=3;n<=10;n++){
     }
   }
   G.deal(s);let prev=s.round;G.deal(s,true);
-  assert(prev.index!==s.round.index && s.turn===65 && prev.judge===s.round.judge);
+  assert(prev.index!==s.round.index && s.turn===CARDS.length+1 && prev.judge===s.round.judge);
 }
-console.log('512 rounds passed: rotation, secrecy, no repeats, scoring, stale commands and redeals');
+console.log(CARDS.length*8,'rounds passed: rotation, secrecy, no repeats, scoring, stale commands and redeals');
+function tableState(){
+  const s=G.create();
+  for(const name of ['甲','乙','丙'])G.add(s,name);
+  return s;
+}
+const all=G.pool('全部'),packs=[...new Set(CARDS.map(c=>c.category))];
+assert.equal(packs.length,10);
+for(const pack of packs){
+  const ids=G.pool(pack),s=tableState();
+  assert.equal(ids.length,16);
+  const roundIds=new Set();
+  s.pack=pack;
+  for(let j=0;j<ids.length*2;j++){
+    const last=s.last;
+    G.deal(s,!!s.round);
+    assert.notEqual(s.last,last);
+    assert(ids.includes(s.last));
+    assert(!roundIds.has(s.last));
+    roundIds.add(s.last);
+    if(roundIds.size===ids.length)roundIds.clear();
+  }
+  // Play remaining categories through mixed mode, without recycling this set.
+  s.pack='全部';
+  for(let j=0;j<CARDS.length-ids.length;j++){
+    G.deal(s,true);
+    assert(!ids.includes(s.last)&&!roundIds.has(s.last));
+    roundIds.add(s.last);
+  }
+}
+{
+  let s=tableState();
+  const seen=new Set();
+  for(const pack of packs){
+    s.pack=pack;
+    for(let i=0;i<5;i++){
+      G.deal(s,!!s.round);
+      assert(!seen.has(s.last));seen.add(s.last);
+    }
+    G.lobby(s);
+    s=JSON.parse(JSON.stringify(s));
+  }
+  s.pack='全部';
+  const n=CARDS.length-seen.size;
+  for(let i=0;i<n;i++){
+    G.deal(s,!!s.round);
+    assert(!seen.has(s.last));seen.add(s.last);
+  }
+  assert.equal(seen.size,CARDS.length);
+  const old=tableState();
+  delete old.uses;old.last=4;old.deck=all.filter(i=>i<64&&i>4);
+  G.deal(old);
+  assert(old.last>4&&old.uses[1]===1);
+}
+console.log('All 10 categories, second cycles, swaps, skips, mixed mode, v2 migration and refresh passed');
 const peers=new Map();
 class Link extends EventEmitter {
   constructor(){super();this.open=true}
@@ -66,12 +120,12 @@ class Peer extends EventEmitter {
   }
   destroy(){peers.delete(this.id)}
 }
-function client(hash='',session=new Map()){
+function client(hash='',session=new Map(),disk=new Map()){
   const dom={};
   const elem=k=>dom[k]||=( {innerHTML:'',textContent:'',value:'',dataset:{},focus(){},select(){},addEventListener(){},classList:{add(){},remove(){},toggle(){}},close(){this.open=false},showModal(){this.open=true}} );
   const store=m=>({setItem:(k,v)=>m.set(k,v),getItem:k=>m.get(k),removeItem:k=>m.delete(k)});
   const ctx=vm.createContext({document:{addEventListener(){},querySelector:elem},window:{scrollTo(){}},
-    crypto,location:{hash},history:{replaceState(){}},sessionStorage:store(session),localStorage:store(new Map()),
+    crypto,location:{hash},history:{replaceState(){}},sessionStorage:store(session),localStorage:store(disk),
     setTimeout:(f,t)=>setTimeout(f,t).unref(),clearTimeout,Peer,console});
   vm.runInContext(['words','game','room','app'].map(src).join('\n'),ctx);
   return {run:s=>vm.runInContext(s,ctx),dom,session,enter(n){
@@ -80,12 +134,16 @@ function client(hash='',session=new Map()){
 }
 const tick=()=>new Promise(r=>setImmediate(r));
 async function testUI(){
-  const h=client();
+  const aDisk=new Map(),bDisk=new Map();
+  const h=client('',new Map(),aDisk);
   assert.match(h.html().replace(/<[^>]*>/g,''),/瞎掰王/);
   assert.doesNotMatch(h.html(),/class="stats"|class="hero"[^]*?<p>/);
   h.enter('小刘');await tick();
   const hash='#'+h.run('data.code');
-  const a=client(hash),b=client(hash);a.enter('小白');b.enter('小红');await tick();
+  const a=client(hash,new Map(),bDisk),b=client(hash);
+  a.run('CARDS.slice(0,80).forEach(c=>remember(c.word))');
+  b.run('CARDS.slice(80,-1).forEach(c=>remember(c.word))');
+  a.enter('小白');b.enter('小红');await tick();
   const c=client(hash);c.enter('小红');await tick();
   assert.match(c.html(),/有人用/);
   assert.equal(h.view().players.length,3);
@@ -93,9 +151,12 @@ async function testUI(){
   assert(h.html().includes('&lt;test&gt;')&&!h.html().includes('<test>'));
   await h.act('deal');await tick();
   assert.equal(a.view().word,b.view().word);
+  assert.equal(h.view().word,CARDS.at(-1).word);
+  assert(!('uses' in b.view()||'avoid' in b.view()));
+  assert.deepEqual(JSON.parse(aDisk.get('youzheci.seen.v1')),[h.view().word]);
   a.run('net.closed=true; net.conn.close()');await tick();
   assert.equal(h.view().players[1].online,false);
-  const aa=client(hash,a.session);await tick();
+  const aa=client(hash,a.session,bDisk);await tick();
   assert.equal(aa.view().role,a.view().role);
   assert.equal(h.view().players[1].online,true);
   const table=[h,aa,b];
@@ -114,11 +175,17 @@ async function testUI(){
   await h.act('lobby');await tick();assert.equal(aa.view().phase,'lobby');
   await h.act('drop',3);await tick();assert.equal(h.view().players.length,2);
   console.log('Simulated hosts and guests passed: join, rename, escaped names, refused duplicate, reconnect, voting, scoreboard');
-  const local=client();await local.act('local');
+  // The former guest starts a new pass-and-play game using the same browser.
+  const local=client('',new Map(),bDisk);await local.act('local');
   for(const n of ['甲','乙','丙']){
     local.run("$('#newname').value='"+n+"';submit({preventDefault(){},target:{id:'person',dataset:{id:'0'}}})");
   }
-  await local.act('deal');await local.act('replace');
+  await local.act('deal');
+  const previous=local.view().word;
+  await local.act('replace');
+  assert.notEqual(local.view().word,previous);
+  const already=CARDS.slice(0,80).map(c=>c.word).concat(CARDS.at(-1).word);
+  assert(!already.includes(local.view().word)&&!already.includes(previous));
   for(const id of [1,2,3]){
     assert.equal(local.view().me,id);assert(!local.html().includes('你的身份 ·'));
     await local.act('show');assert(local.html().includes('你的身份 ·'));
@@ -127,7 +194,31 @@ async function testUI(){
   }
   assert.equal(local.view().phase,'talk');await local.act('confirmVote',local.view().order[0]);
   assert.equal(local.view().phase,'result');
-  const again=client('',local.session);assert.equal(again.view().phase,'result');
+  const again=client('',local.session,bDisk);assert.equal(again.view().phase,'result');
+  assert.equal(JSON.parse(bDisk.get('youzheci.seen.v1')).length,83);
+  const exhausted=client();
+  exhausted.run("nick='甲';offline();Game.add(data.state,'乙');Game.add(data.state,'丙');data.state.pack=CARDS[0].category");
+  for(let j=0;j<16;j++)await exhausted.act(j?'replace':'deal');
+  await exhausted.act('replace');
+  assert.match(exhausted.dom['#modal'].innerHTML,/切到混合/);
+  const judgeBefore=exhausted.view().judge;
+  await exhausted.act('mix',1);
+  assert.equal(exhausted.view().judge,judgeBefore);
+  assert.equal(exhausted.view().pack,'全部');
+  assert(!CARDS.slice(0,16).some(c=>c.word===exhausted.view().word));
+  const freshDisk=new Map();
+  const encountered=new Set();
+  for(let round=0;round<10;round++){
+    const game=client('',new Map(),freshDisk);
+    game.run("nick='甲'; offline(); Game.add(data.state,'乙');Game.add(data.state,'丙')");
+    for(let i=0;i<16;i++){
+      await game.act(i?'replace':'deal');
+      assert(!encountered.has(game.view().word));
+      encountered.add(game.view().word);
+    }
+  }
+  assert.equal(encountered.size,160);
+  console.log('Group preferences, guest becoming host, and 160 distinct draws across 10 rooms passed');
   console.log('Single-device handoff, private prompts and refresh passed');
 }
 testUI().catch(e=>{console.error(e);process.exitCode=1});

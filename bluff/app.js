@@ -25,6 +25,45 @@ function tiny(action,key,alt,id=''){return btn(action,icon(key,18),'tiny','aria-
 const storageKey='youzheci.room.v1',nickKey='youzheci.name';
 const read=(k,ss=false)=>{try{return JSON.parse((ss?sessionStorage:localStorage).getItem(k))}catch{return null}};
 const write=(k,v,ss=false)=>{try{const store=ss?sessionStorage:localStorage;v===null?store.removeItem(k):store.setItem(k,JSON.stringify(v))}catch{}};
+const seenKey='youzheci.seen.v1';
+const dictionary=new Set(CARDS.map(c=>c.word));
+let memory=[];
+function seenWords(){
+  const disk=read(seenKey);
+  return Array.isArray(disk)?disk.filter(w=>dictionary.has(w)):memory;
+}
+function remember(word){
+  if(!dictionary.has(word))return;
+  memory=[word,...seenWords().filter(w=>w!==word)];
+  write(seenKey,memory);
+}
+function ranks(){
+  const previous=seenWords();
+  // Avoid the last eight words overall and the last three in each category.
+  const recent=new Set(previous.slice(0,8));
+  const counts=new Map(),byWord=new Map(CARDS.map(c=>[c.word,c.category]));
+  for(const word of previous){
+    const pack=byWord.get(word),count=counts.get(pack)||0;
+    if(count<3)recent.add(word);
+    counts.set(pack,count+1);
+  }
+  const seen=new Set(previous);
+  return CARDS.map(c=>recent.has(c.word)?2:seen.has(c.word)?1:0);
+}
+function drawRound(skip=false,allowRepeat=false){
+  if(!admin())return;
+  const s=data.state,preferences=[ranks(),...(host()?net.preferences():[])];
+  const fresh=i=>!s.uses?.[i]&&preferences.every(rank=>!rank?.[i]);
+  if(!allowRepeat&&s.pack!=='全部'&&s.repeatPack!==s.pack&&
+     !Game.pool(s.pack).some(fresh)&&Game.pool('全部').some(fresh)){
+    const flag='data-id="'+Number(skip)+'"';
+    dialog('这组词都有人玩过了','<p>换到混合词库，还能抽到大家都没玩过的词。</p>'+
+      btn('mix','切到混合，抽新词','primary',flag)+btn('repeat','继续玩这一类','secondary',flag));
+    return;
+  }
+  Game.deal(s,skip,preferences);
+  changed();
+}
 let data=null,net=null,view=null,linkState='',faceUp=false,hintOpen=false,peek=false;
 let codeInput=/^#\d{6}$/.test(location.hash)?location.hash.slice(1):'';
 let landing=codeInput?'join':'home',notice='',nick=Game.clean(read(nickKey)),toastId;
@@ -48,6 +87,7 @@ function rules(){
     <h3>02　轮流解释</h3><p>老实人用自己的话说真相。瞎掰王现场编，卡壳就点开自己的灵感。每个人都要让大聪明相信自己。</p>
     <h3>03　大聪明追问</h3><p>按屏幕顺序发言后，大聪明抽一道追问题，点人回答，也可以自己提问。有人知道答案？房主可换词重发。</p>
     <h3>04　投给说真话的人</h3><p>大聪明猜对了，和老实人各得 2 分。猜错了，被选中的瞎掰王独得 2 分。每个人都当过一次大聪明后，重新抽顺序。</p>
+    <p class="muted">已发过的词会记在本机。加入房间时会把看过、近期看过的词编号发给房主，优先避开全桌的旧词。</p>
     <p class="muted">联机时请让房主保持网页打开。刷新原标签页可尝试恢复。仅与信任的朋友分享房间号。</p></div>`+btn('close','知道了'));
 }
 function resetCard(){faceUp=false;hintOpen=false;peek=false}
@@ -58,6 +98,10 @@ function apply(v){
   const change=!view||view.phase!==v.phase||view.serial!==v.serial||view.me!==v.me;
   if(change){
     resetCard();if(modal.open)modal.close();
+  }
+  if(v.word&&data.lastRecorded!==v.serial){
+    remember(v.word);
+    data.lastRecorded=v.serial;
   }
   view=v;
   if(data.mode==='guest'){data.name=one(v.me)?.name||data.name;data.started=true}
@@ -88,7 +132,7 @@ function failed(reason){
   }
 }
 function connect(){
-  net=new Room(data,{changed,received:apply,note,failed,status});
+  net=new Room(data,{ranks,changed,received:apply,note,failed,status});
   linkState='正在连接…';render();net.start();
 }
 function leave(){
@@ -140,7 +184,7 @@ function lobby(){
    ${!local()?'<small class="'+(linkState!=='联机正常'?'warning':'')+'" id="status">'+safe(linkState)+'</small>':''}</div>
    <ul class="roster">${roster()}</ul>
    ${local()&&n<10?btn('add',icon('plus',18)+' 添加玩家','secondary dashed'):''}
-   <div class="row pack"><label for="pack">词库</label>${admin()?'<select id="pack">'+['全部',...new Set(CARDS.map(c=>c.category))].map(k=>'<option '+(k===view.pack?'selected':'')+' value="'+k+'">'+(k==='全部'?'混合 · '+CARDS.length+' 词':k)+'</option>').join('')+'</select>':'<b>'+view.pack+'</b>'}</div>
+   <div class="row pack"><label for="pack">词库</label>${admin()?'<select id="pack">'+['全部',...new Set(CARDS.map(c=>c.category))].map(k=>'<option '+(k===view.pack?'selected':'')+' value="'+k+'">'+((k==='全部'?'混合':k)+' · '+Game.pool(k).length+' 词')+'</option>').join('')+'</select>':'<b>'+view.pack+'</b>'}</div>
    ${admin()?btn('deal',n<3?'再来 '+(3-n)+' 人就能开局':absent?'等待离线玩家重连':'开始发牌 '+icon('arrow'),'primary',n<3||absent?'disabled':''):'<div class="muted center">等房主发牌…</div>'}
    <p class="foot">${local()?'只用这部手机，不需要联网。':host()?'房主请保持网页打开，离线成员可以移除。':'请用原标签页操作，刷新可尝试重连。'}</p>`;
 }
@@ -279,9 +323,17 @@ async function action(a,id){
       if(local()){data.state.players=data.state.players.filter(p=>p.id!==id);changed()}
       else if(host())net.remove(id);
       break;
-    case 'deal':if(admin()){Game.deal(data.state);changed()}break;
+    case 'deal':drawRound();break;
+    case 'mix':case 'repeat':
+      if(admin()){
+        modal.close();
+        if(a==='mix')data.state.pack='全部';
+        else data.state.repeatPack=data.state.pack;
+        drawRound(Boolean(id),true);
+      }
+      break;
     case 'skip':confirmAction('换一个词？','本轮不计分，大聪明不变，其他人重新抽身份。','replace','重新发牌');break;
-    case 'replace':if(admin()){modal.close();Game.deal(data.state,true);changed()}break;
+    case 'replace':modal.close();drawRound(true);break;
     case 'show':faceUp=true;render();break;
     case 'hint':hintOpen=true;if(peek)showPeek();else render();break;
     case 'ready':{
@@ -319,7 +371,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   if(e.target.id==='pack'&&admin()&&data.state.phase==='lobby'){
-    data.state.pack=e.target.value;data.state.deck=[];changed();
+    data.state.pack=e.target.value;data.state.repeatPack=null;changed();
   }
 });
 document.addEventListener('input',e=>{if(e.target.id==='code')e.target.value=e.target.value.replace(/\D/g,'').slice(0,6)});
