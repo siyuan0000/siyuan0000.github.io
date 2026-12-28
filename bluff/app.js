@@ -15,7 +15,6 @@ const icons={
   plus:'<path d="M5 12h14M12 5v14"/>',
   edit:'<path d="m4 15 12-12 5 5-12 12-6 1zM13 6l5 5"/>',
   eye:'<path d="M2 12Q12-4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3"/>',
-  people:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 4q7 3 0 8m2 3q5 1 4 6"/>',
   redo:'<path d="M4 9a8 8 0 1 1 1 9M4 3v6h6"/>',
   bulb:'<path d="M9 17c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9zM10 21h4"/>',
   lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>'
@@ -45,14 +44,17 @@ function dialog(title,contents){
 function rules(){
   dialog('怎么玩？',`<div class="rules">
     <p>3–10 人围坐，或另开语音通话。一人建房，其他人扫码或输入房间号。也可以共用一部手机。</p>
-    <h3>01　偷偷看牌</h3><p>大家看到同一个生僻词。每轮有一名侦探、一名知情人和若干编词人。只有知情人拿到真释义。</p>
-    <h3>02　轮流解释</h3><p>知情人用自己的话说真相。编词人现场编，卡壳就点开自己的灵感。每个人都要让侦探相信自己。</p>
-    <h3>03　侦探追问</h3><p>按屏幕顺序发言后，侦探抽一道追问题，点人回答，也可以自己提问。有人知道答案？房主可换词重发。</p>
-    <h3>04　投给说真话的人</h3><p>侦探选对，侦探 +2，知情人 +1。选错，被选中的编词人 +2。所有人轮过一遍侦探后重新抽顺序。</p>
+    <h3>01　偷偷看牌</h3><p>大家看到同一个生僻词。每轮一人当大聪明，一人当老实人，其余都是瞎掰王。只有老实人拿到真释义。</p>
+    <h3>02　轮流解释</h3><p>老实人用自己的话说真相。瞎掰王现场编，卡壳就点开自己的灵感。每个人都要让大聪明相信自己。</p>
+    <h3>03　大聪明追问</h3><p>按屏幕顺序发言后，大聪明抽一道追问题，点人回答，也可以自己提问。有人知道答案？房主可换词重发。</p>
+    <h3>04　投给说真话的人</h3><p>大聪明猜对了，和老实人各得 2 分。猜错了，被选中的瞎掰王独得 2 分。每个人都当过一次大聪明后，重新抽顺序。</p>
     <p class="muted">联机时请让房主保持网页打开。刷新原标签页可尝试恢复。仅与信任的朋友分享房间号。</p></div>`+btn('close','知道了'));
 }
 function resetCard(){faceUp=false;hintOpen=false;peek=false}
 function apply(v){
+  if(v.phase==='deal'||v.phase==='talk'){
+    v.role=v.me===v.judge?'大聪明':v.definition?'老实人':'瞎掰王';
+  }
   const change=!view||view.phase!==v.phase||view.serial!==v.serial||view.me!==v.me;
   if(change){
     resetCard();if(modal.open)modal.close();
@@ -99,9 +101,7 @@ function home(){
   const join=landing==='join';
   return `<section class="hero">
     <img src="./party.svg" class="art" alt="">
-    <h1>有这词<span>？</span></h1>
-    <p>一个人说真话，其他人现场编。</p>
-    <div class="stats">${icon('people',16)} 3–10 人 <i></i> 面对面 <i></i> 约 5 分钟一轮</div>
+    <h1>瞎掰<span>王</span></h1>
   </section>
   <section class="controls">
     ${join?'<div class="row joinHead">'+btn('back',icon('back',18)+' 返回','text')+'<b>加入房间</b></div>':''}
@@ -145,10 +145,10 @@ function lobby(){
    <p class="foot">${local()?'只用这部手机，不需要联网。':host()?'房主请保持网页打开，离线成员可以移除。':'请用原标签页操作，刷新可尝试重连。'}</p>`;
 }
 function card(v){
-  const text=v.role==='侦探'?'听完大家的解释，找出唯一知道真实含义的人。':v.role==='知情人'?v.definition:'编一个像真的解释，让侦探选你。';
+  const text=v.role==='大聪明'?'听完大家的解释，找出唯一知道真实含义的人。':v.role==='老实人'?v.definition:'编一个像真的解释，让大聪明选你。';
   return `<section class="private"><small>你的身份 · ${v.role}</small><div class="word"><span>${safe(v.py)}</span>${safe(v.word)}</div>
   <p>${safe(text)}</p>
-  ${v.role==='编词人'?(hintOpen?'<div class="hint"><b>虚构灵感</b>　'+safe(v.hint)+'。</div>':btn('hint',icon('bulb',18)+' 给我一点灵感','text')):''}</section>`;
+  ${v.role==='瞎掰王'?(hintOpen?'<div class="hint"><b>虚构灵感</b>　'+safe(v.hint)+'。</div>':btn('hint',icon('bulb',18)+' 给我一点灵感','text')):''}</section>`;
 }
 function dealScreen(){
   const ready=view.ready.includes(view.me);
@@ -162,19 +162,19 @@ function dealScreen(){
 function talk(){
   const detective=view.judge===view.me;
   return `<div class="center"><div class="smallword">${view.py}</div><h1 class="term">${view.word}</h1>
-  <p>侦探 <strong>${name(view.judge)}</strong> 听大家按顺序解释</p></div>
+  <p>大聪明 <strong>${name(view.judge)}</strong> 听大家按顺序解释</p></div>
   <div class="question"><div class="row"><b>加戏追问</b>${detective||host()?btn('ask',icon('redo',17)+' 换一句','text'):''}</div><p>${view.question}</p></div>
   <div class="row"><h3>发言顺序</h3>${!local()?btn('peek',icon('eye',17)+' 看我的牌','text'):''}</div>
   <ol class="roster">${view.order.map((id,i)=>'<li><small>'+(i+1)+'</small>'+badge(one(id))+'<strong>'+name(id)+'</strong><span class="spacer"></span>'+(!one(id).online?'<em class="off">离线</em>':'')+'</li>').join('')}</ol>
-  ${detective?btn('choose',local()?'请 '+name(view.judge)+' 投票':'我来投票 '+icon('arrow')):'<p class="center muted">等侦探选出说真话的人…</p>'}`;
+  ${detective?btn('choose',local()?'请 '+name(view.judge)+' 投票':'我来投票 '+icon('arrow')):'<p class="center muted">等大聪明选出说真话的人…</p>'}`;
 }
 function result(){
   const hit=view.expert===view.choice;
-  return `<div class="center"><h2 class="headline">${hit?'侦探猜对了！':'编得漂亮！'}</h2>
-    <p>${name(view.judge)} 选了 ${name(view.choice)}。<br>说真话的是 <strong>${name(view.expert)}</strong>。</p></div>
+  return `<div class="center"><h2 class="headline">${hit?'大聪明猜对了！':'编得漂亮！'}</h2>
+    <p>${name(view.judge)} 选了 ${name(view.choice)}。<br>老实人是 <strong>${name(view.expert)}</strong>。</p></div>
     <section class="answer"><small>${view.category} · 正解</small><h2>${view.word}</h2><p>${view.definition}</p>
     <a href="${safe(view.url)}" target="_blank" rel="noopener noreferrer">查看出处 ↗</a></section>
-    <h3>累计得分</h3><ol class="roster">${[...view.players].sort((a,b)=>b.score-a.score).map(p=>'<li>'+badge(p)+'<strong>'+safe(p.name)+'</strong><small>'+(p.id===view.judge?'侦探':p.id===view.expert?'知情人':'编词人')+'</small><span class="spacer"></span>'+(view.delta[p.id]?'<b class="accent">+'+view.delta[p.id]+'</b>':'')+'<b>'+p.score+' 分</b></li>').join('')}</ol>
+    <h3>累计得分</h3><ol class="roster">${[...view.players].sort((a,b)=>b.score-a.score).map(p=>'<li>'+badge(p)+'<strong>'+safe(p.name)+'</strong><small>'+(p.id===view.judge?'大聪明':p.id===view.expert?'老实人':'瞎掰王')+'</small><span class="spacer"></span>'+(view.delta[p.id]?'<b class="accent">+'+view.delta[p.id]+'</b>':'')+'<b>'+p.score+' 分</b></li>').join('')}</ol>
     ${admin()?btn('deal','下一轮 '+icon('arrow'),'primary',view.players.some(p=>!p.online)?'disabled':'')+btn('lobby',view.players.some(p=>!p.online)?'有人离线，回大厅调整':'回到大厅','secondary'):'<p class="center muted">等待房主开始下一轮</p>'}`;
 }
 function render(){
@@ -261,7 +261,7 @@ async function action(a,id){
     case 'local':offline();break;
     case 'copy':{
       const link=invitation();
-      try{await navigator.clipboard.writeText('来玩「有这词？」 房间号 '+data.code+'\n'+link);note('邀请链接和房间号已复制')}
+      try{await navigator.clipboard.writeText('来玩「瞎掰王」 房间号 '+data.code+'\n'+link);note('邀请链接和房间号已复制')}
       catch{dialog('复制邀请链接','<input readonly aria-label="邀请链接" id="url" value="'+safe(link)+'">');$('#url').select()}
       break;
     }
@@ -280,7 +280,7 @@ async function action(a,id){
       else if(host())net.remove(id);
       break;
     case 'deal':if(admin()){Game.deal(data.state);changed()}break;
-    case 'skip':confirmAction('换一个词？','本轮不计分，侦探不变，其他人重新抽身份。','replace','重新发牌');break;
+    case 'skip':confirmAction('换一个词？','本轮不计分，大聪明不变，其他人重新抽身份。','replace','重新发牌');break;
     case 'replace':if(admin()){modal.close();Game.deal(data.state,true);changed()}break;
     case 'show':faceUp=true;render();break;
     case 'hint':hintOpen=true;if(peek)showPeek();else render();break;
@@ -292,7 +292,7 @@ async function action(a,id){
     case 'ask':cmd('ask');break;
     case 'peek':showPeek();break;
     case 'choose':
-      dialog('谁说的是真的？','<p>选出你认为的知情人。</p>'+view.order.map(k=>btn('vote',badge(one(k))+name(k)+icon('arrow',17),'secondary choice','data-id="'+k+'"')).join(''));
+      dialog('谁说的是真的？','<p>选出你认为的老实人。</p>'+view.order.map(k=>btn('vote',badge(one(k))+name(k)+icon('arrow',17),'secondary choice','data-id="'+k+'"')).join(''));
       break;
     case 'vote':confirmAction('确定选 '+name(id)+'？','确认后，所有人都会看到答案。','confirmVote','确认并揭晓',id);break;
     case 'confirmVote':modal.close();cmd('vote',{choice:id});break;

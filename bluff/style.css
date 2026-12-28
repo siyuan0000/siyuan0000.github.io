@@ -13,11 +13,11 @@ h1,h2,h3{line-height:1.3;letter-spacing:-.025em}
 h2{font-size:26px;font-weight:800}
 h3{font-size:17px}
 p{line-height:1.7;margin:10px 0 16px;text-wrap:pretty}
-small,.muted,.foot,.stats{color:var(--dim)}
+small,.muted,.foot{color:var(--dim)}
 small{font-size:14px;font-weight:500}
 strong,h2,button,p{overflow-wrap:anywhere}
 svg{flex-shrink:0}
-#bar,.row,.brand,.stats,.tools,.invite,.roster li{display:flex;align-items:center}
+#bar,.row,.brand,.tools,.invite,.roster li{display:flex;align-items:center}
 #bar,.row,.invite{justify-content:space-between}
 #bar{width:min(1120px,92%);margin:auto;padding:24px 0;min-height:90px}
 .brand{font-weight:800;font-size:17px;gap:9px;letter-spacing:-.035em}
@@ -27,11 +27,8 @@ svg{flex-shrink:0}
 .home{width:min(950px,89%);margin:auto;display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:clamp(56px,9vw,135px);min-height:calc(100svh - 110px);padding:30px 0 max(95px,13vh)}
 .hero{text-align:center}
 .art{width:83%;max-width:370px;display:block;margin:0 auto 14px}
-.hero h1{font-size:clamp(64px,7vw,94px);letter-spacing:-.07em;line-height:1.12;font-weight:1000;padding-left:.18em;-webkit-text-stroke:.025em}
-.hero h1 span{color:var(--orange);display:inline-block;transform:rotate(9deg) translate(.04em,.03em);margin-right:-.13em}
-.hero p{font-size:clamp(17px,1.55vw,21px);font-weight:550;margin:18px 0 14px;letter-spacing:.02em}
-.stats{justify-content:center;gap:8px;font-size:14px;white-space:nowrap}
-.stats i{width:3px;height:3px;background:#989891;border-radius:100%}
+.hero h1{font-size:clamp(64px,7vw,94px);letter-spacing:-.07em;line-height:1.12;font-weight:1000;padding-left:.04em;-webkit-text-stroke:.025em}
+.hero h1 span{color:var(--orange);display:inline-block;transform:rotate(7deg) translate(.045em,-.025em)}
 .controls{width:100%;max-width:380px;justify-self:center}
 label{display:block;font-size:15px;font-weight:650;margin:18px 0 10px}
 label:first-child{margin-top:0}
@@ -134,8 +131,6 @@ dialog .primary,dialog .secondary{min-height:50px}
  .home{display:flex;flex-direction:column;justify-content:center;width:calc(100% - 48px);max-width:420px;padding:18px 0 calc(42px + env(safe-area-inset-bottom));gap:clamp(25px,5svh,46px);min-height:calc(100svh - 68px)}
  .hero{width:100%}.art{width:min(72%,31svh);margin-bottom:12px}
  .hero h1{font-size:clamp(52px,14.5vw,70px)}
- .hero p{font-size:17px;margin:12px 0 9px}
- .stats{font-size:13px;gap:7px}
  .solo{margin-top:15px}
  .room{padding-top:10px}
  .round{margin-bottom:22px}
@@ -143,10 +138,9 @@ dialog .primary,dialog .secondary{min-height:50px}
 @media(max-height:740px) and (max-width:760px){
  .home{padding:5px 0 15px;gap:20px}
  .hero h1{font-size:48px}.art{width:180px;margin-bottom:5px}
- .hero p{font-size:15px;margin:6px auto}
  .primary,.secondary,input{min-height:49px;height:auto}.input input,#code,#newname,#url{height:49px}
  #start .primary{margin-top:16px}.solo{margin-top:9px}
  .joinHead{margin-bottom:8px}
 }
-@media(max-width:365px){.roster li{gap:6px;font-size:14px}.roster .tiny{width:29px}.invite{padding:16px}.avatar{height:31px;width:31px}.stats{font-size:12px}.hero p{font-size:15px}dialog{padding:18px}.text{font-size:14px}}
+@media(max-width:365px){.roster li{gap:6px;font-size:14px}.roster .tiny{width:29px}.invite{padding:16px}.avatar{height:31px;width:31px}dialog{padding:18px}.text{font-size:14px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

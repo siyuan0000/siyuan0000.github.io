@@ -24,6 +24,7 @@ for(let n=3;n<=10;n++){
     const hints=new Set();
     for(const {id} of s.players){
       const v=G.viewFor(s,id);
+      assert.equal(v.role,id===judge?'大聪明':id===expert?'老实人':'瞎掰王');
       assert.equal('definition' in v,id===expert);
       assert(!('expert' in v||'url' in v||'hints' in v||'index' in v||'deck' in v));
       if(id!==expert&&id!==judge){
@@ -41,7 +42,7 @@ for(let n=3;n<=10;n++){
     assert(G.act(s,judge,vote));assert(!G.act(s,judge,vote));
     assert.equal(s.phase,'result');
     for(const p of s.players){
-      assert.equal(p.score-before[p.id-1],correct?(p.id===judge?2:p.id===expert?1:0):(p.id===choice?2:0));
+      assert.equal(p.score-before[p.id-1],correct?(p.id===judge||p.id===expert?2:0):(p.id===choice?2:0));
       assert.equal(G.viewFor(s,p.id).definition,CARDS[index].def);
     }
   }
@@ -79,7 +80,10 @@ function client(hash='',session=new Map()){
 }
 const tick=()=>new Promise(r=>setImmediate(r));
 async function testUI(){
-  const h=client();h.enter('小刘');await tick();
+  const h=client();
+  assert.match(h.html().replace(/<[^>]*>/g,''),/瞎掰王/);
+  assert.doesNotMatch(h.html(),/class="stats"|class="hero"[^]*?<p>/);
+  h.enter('小刘');await tick();
   const hash='#'+h.run('data.code');
   const a=client(hash),b=client(hash);a.enter('小白');b.enter('小红');await tick();
   const c=client(hash);c.enter('小红');await tick();
@@ -101,7 +105,7 @@ async function testUI(){
     await player.act('ready');await tick();
   }
   assert(table.every(p=>p.view().phase==='talk'));
-  const judge=table.find(p=>p.view().role==='侦探');
+  const judge=table.find(p=>p.view().role==='大聪明');
   await judge.act('ask');await tick();
   assert.equal(h.view().question,b.view().question);
   await judge.act('choose');await judge.act('vote',judge.view().order[0]);

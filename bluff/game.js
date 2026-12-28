@@ -91,7 +91,7 @@ const Game = (() => {
       r.q=(r.q+1)%r.questions.length;
     }else if(a==='vote' && s.phase==='talk' && msg.serial===r.serial && id===r.judge && r.order.includes(msg.choice)){
       r.choice=msg.choice;
-      r.delta=msg.choice===r.expert?{[id]:2,[r.expert]:1}:{[msg.choice]:2};
+      r.delta=msg.choice===r.expert?{[id]:2,[r.expert]:2}:{[msg.choice]:2};
       s.players.forEach(v=>v.score+=r.delta[v.id]||0);
       s.phase='result';
     }else return false;
@@ -105,7 +105,7 @@ const Game = (() => {
     Object.assign(result,{serial:r.serial,judge:r.judge,order:r.order.slice(),word:c.word,py:c.py,ready:r.ready.slice()});
     if(s.phase==='result')return Object.assign(result,{expert:r.expert,choice:r.choice,delta:{...r.delta},definition:c.def,url:c.url,category:c.category});
     if(s.phase==='talk')result.question=r.questions[r.q];
-    result.role=id===r.judge?'侦探':id===r.expert?'知情人':'编词人';
+    result.role=id===r.judge?'大聪明':id===r.expert?'老实人':'瞎掰王';
     if(id===r.expert)result.definition=c.def;
     if(r.hints[id])result.hint=r.hints[id];
     return result;
