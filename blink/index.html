@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080e21">
-<meta name="description" content="一眼入夜 · 5–8 人面对面 3D 推理游戏。点亮星灯、躲避卧底，整局只能睁眼一次。">
+<meta name="description" content="一眼入夜 · 5–8 人面对面 3D 推理游戏。全程当面聊，手机上听脚步、点亮星灯、找出卧底。">
 <title>一眼入夜 · BLINK</title>
 <link rel="icon" href="eye.svg">
-<link rel="stylesheet" href="style.css?v=table1">
+<link rel="stylesheet" href="style.css?v=night5">
 <script defer src="vendor/peerjs.min.js"></script>
 <script defer src="vendor/qrcode.min.js"></script>
-<script defer src="game.js?v=table1"></script>
-<script defer src="room.js?v=table1"></script>
-<script defer src="scene.js?v=table1"></script>
-<script defer src="app.js?v=table1"></script>
+<script defer src="game.js?v=night5"></script>
+<script defer src="room.js?v=night5"></script>
+<script defer src="scene.js?v=night5"></script>
+<script defer src="app.js?v=night5"></script>
 </head>
 <body>
 <header><div class="logo"><img src="eye.svg" width="34" height="34" alt="">BLINK</div>
@@ -21,25 +21,28 @@
 <button data-do="help" class="plain">玩法</button><button id="exit" data-do="leave" class="plain" hidden>退出</button></header>
 <main id="shell" class="home">
 <div id="world"><canvas id="island" aria-label="星灯岛，滑动转头，点选视野内的人物"></canvas>
+<div id="report" hidden></div>
 <div id="sight" hidden><button data-do="turn" data-id="-1" aria-label="向左转头" title="左转 Q">↶</button><span id="heading">视野 ↑</span><button data-do="turn" data-id="1" aria-label="向右转头" title="右转 E">↷</button></div></div>
 <section id="panel"><noscript>请打开浏览器的 JavaScript。</noscript></section>
 </main>
 <dialog id="modal"></dialog>
 <div id="toast" role="status" hidden></div>
 <template id="rules">
-<h2>玩法</h2>
-<h3>一整局，只能睁眼一次</h3>
-<p>5–8 人，1–2 名卧底。夜间共 150 秒。闭眼时别人看不到你的身份，但仍可袭击你。睁眼后视野为前方 120° 和自己所在的格子，讨论结束也不会重新闭眼。夜间请保持安静。</p>
-<h3>移动与视野</h3>
-<p>在棋盘上朝想看的方向划一下，或用 ↶ ↷ 每次转 45°。亮区内能看见人，暗处只显示地形。走路不改变视野，能边走边回头。两种身份移动速度相同。</p>
-<h3>好人 · 点亮星灯</h3>
-<p>棋盘有三排，每人从最下排的一格出发。点空格或日月图标自动前往，也可按住方向键移动。沿虚线走到上方角格。左上月台按顺序点亮星符，右上日台从 1 点到 6。两台交替，点错或走开需重做。每完成一盏，下一盏需充能 17 秒，期间可以赶路。合计目标为开局好人数 × 3，任何好人都能多做。点满或放逐全部卧底即获胜。</p>
-<h3>对视 · 值得冒险吗？</h3>
-<p>点人选中，再点「注视」。对方也注视你时，虚线变红线。充能时保持对视 1.5 秒可省 8 秒，每盏一次。移动、转头或离开视野可断开对视。小心，和卧底对视会被隔空袭击！</p>
-<h3>卧底 · 伺机出手</h3>
-<p>只能袭击视野内的玩家。同格、上下左右相邻，或双方对视时可以出手。开局有 6.5 秒保护，双卧底可互认。存活卧底达到半数，或夜间时间耗尽，卧底获胜。</p>
-<h3>报警 · 当面讨论</h3>
-<p>袭击者在三格内且双方都在你的视野内时，会短暂出现红色轨迹。只有睁眼且存活的人能在看见倒下的玩家时报警。夜间暂停 45 秒，存活玩家当面讨论，在手机上投票或弃权。一人一票，超过存活人数一半才放逐，全员投完立即结算。出局后请保持沉默。</p>
-<p>方向键或 WASD 移动，Q / E 转头。房主保持页面前台，掉线请尽快原标签页刷新，离线 35 秒出局。</p>
+<h2>一眼入夜</h2>
+<h3>人可以一直聊，闭眼的是角色</h3>
+<p>5–8 人围坐，各自看好自己的手机。点「身份」私看，几秒后自动收起。存活时随时可以当面说、问、骗。出局后请安静旁观，别给提示。</p>
+<h3>每夜 30 秒 · 只睁眼一次</h3>
+<p>点「睁眼」行动 15 秒。想悄悄开始，可以等到后半夜自动睁眼，或点「提前」预约 5 秒后睁眼。闭眼时也可能遇袭。</p>
+<p>闭眼按顺序点星符，可听到近 6 秒两侧各有几人走过，不含自己，同一人可能走过两侧。开眼前还能点格子规划路线、滑动预瞄。睁眼后角色会按路线步行。</p>
+<h3>移动、转头与对视</h3>
+<p>点格子、日月图标或按住方向键走路。朝想看的方向划动，或用 ↶ ↷ 转头。前方 120° 和同格可见，树会挡路和视线。走路不会改变朝向。</p>
+<p>点人再「招手」，对方睁眼时能点「回望」。两人相向自动对视。保持 1.5 秒可减少 5 秒充能，或直接完成两步，最后一步仍要自己点，每夜一次。满 2 秒卧底可隔空出手。移动或转头会打断计时。</p>
+<h3>好人 · 点灯或放逐全部卧底</h3>
+<p>走到指定角落，月台按星符顺序点，获得一位玩家约 6 秒前所在的半区。日台从 1 点到 6，环视 3 秒。点错或离开重做，两台交替，充能 8.5 秒。点「记下」保存目击，线索只有自己能看。</p>
+<h3>卧底 · 伪装与出手</h3>
+<p>5–6 人固定 1 名，7–8 人默认 2 名。卧底可互认，也能做同样的任务拿线索，但不增加星灯。首夜开始后保护 10 秒，此后每夜 4 秒。选中视野内同格、上下左右相邻或对视满 2 秒的人，点「出手」。卧底每夜合计一次。</p>
+<h3>报警和投票</h3>
+<p>只有睁眼看到倒下的人才能报警。报警或天亮都进入投票，有人倒下限时 60 秒，平安夜 20 秒。超过存活人数一半才放逐，投完即结算。新一夜重排站位，星灯保留。存活卧底达到半数，或第 4 夜投票后好人仍未获胜，卧底赢。</p>
+<p>电脑可用 WASD 或方向键移动，Q / E 转头。房主保持网页在前台。掉线请在原标签页刷新，离线 35 秒出局。</p>
 </template>
 </body></html>

@@ -1,5 +1,5 @@
 // A star of reliable WebRTC data channels. The signalling service sees no cards.
-const networkPrefix='lantern-blink-v4-';
+const networkPrefix='lantern-blink-v5-';
 function token(){
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
 }

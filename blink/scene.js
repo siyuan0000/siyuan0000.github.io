@@ -87,7 +87,16 @@ const Scene=(()=>{
   function sight(me,w,h){
     const [x,,z]=cell(me.pos), a=me.facing*tau/8, edge=Game.sector;
     const ray=(ang,r)=>project([x+sn(ang)*r*dx,.045,z-cs(ang)*r*dz]);
-    const center=ray(a,0),far=Array.from({length:33},(_,i)=>ray(a-edge+edge*i/16,9));
+    const center=ray(a,0),far=Array.from({length:81},(_,i)=>{
+      const ang=a-edge+edge*i/40;
+      let depth=9;
+      for(const treePos of view.trees||[]){
+        const x=Game.col(treePos)-Game.col(me.pos),y=Game.row(treePos)-Game.row(me.pos);
+        const ahead=x*sn(ang)+y*cs(ang),cross=x*cs(ang)-y*sn(ang);
+        if(ahead>0&&Math.abs(cross)<.46)depth=Math.min(depth,ahead-Math.sqrt(.46**2-cross**2));
+      }
+      return ray(ang,depth);
+    });
     c.save();
     path([[-w,-h],[w,-h],[w,h],[-w,h]].map(([X,Z])=>project([X,.04,Z])));c.clip();
     const light=c.createRadialGradient(center[0],center[1],0,center[0],center[1],scale*10);
@@ -106,7 +115,8 @@ const Scene=(()=>{
     slab(0,0,w+.04,h+.04,-.37,-1.02,'#284967','#203053',.4);
     slab(0,0,w+.13,h+.13,-.27,-.38,'#a79377','#f2bf76',.34);
     slab(0,0,w+.13,h+.13,-.15,-.27,'#141f3a','#3a597e',.34);
-    const me=view?.players.find(p=>p.id===view.me);
+    const self=view?.players.find(p=>p.id===view.me);
+    const me=self&&view.aim!=null?{...self,facing:view.aim}:self;
     for(let r=2;r>=0;r--)for(let j=0;j<cols;j++){
       const pos=j+r*10,[X,,Z]=cell(pos);
       tiles.push({pos,bounds:[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>project([X+a*dx/2,.03,Z+b*dz/2]))});
@@ -118,7 +128,7 @@ const Scene=(()=>{
       slab(X,Z,dx/2-(own||goal?.12:.074),dz/2-(own||goal?.12:.074),.018,0,own?'#4b566a':tile,'#172644');
       const [cx,cy,u]=project(cell(pos,.03));
       if(!station)dot(cx,cy,u*.066,u*.05,'#7995b2');
-      if(view?.phase==='night'&&!Game.inView(me,pos))polygon(tiles.at(-1).bounds,'#060c22aa');
+      if(view?.phase==='night'&&!view.overview&&!Game.inView(me,pos,view.trees,view.wide))polygon(tiles.at(-1).bounds,'#060c22aa');
       if(station){
         const hot=goal?.53+.1*sn(time*3):.24;
         haze(cx,cy,u*1.48,goal?'#7fffe0':theme,hot);
@@ -126,11 +136,12 @@ const Scene=(()=>{
         line(diamond,goal?'#94ffe4':theme,1.5);
       }
     }
-    if(view?.phase==='night'&&me?.pos!=null)sight(me,w,h);
+    if(view?.phase==='night'&&!view.overview&&!view.wide&&me?.pos!=null)sight(me,w,h);
     if(view?.phase==='night'&&me?.pos!==undefined&&view.station!=null){
-      const route=[me.pos];
-      while(route.at(-1)!==view.station&&route.length<12)route.push(route.at(-1)+Game.dir(route.at(-1),view.station));
-      c.setLineDash([4,6]);line(route.map(p=>project(cell(p,.055))),'#88eed6ba',2);c.setLineDash([]);
+      const route=Game.path(me.pos,view.walk??view.station,cols,view.trees);
+      if(route.length>1){
+        c.setLineDash([4,6]);line(route.map(p=>project(cell(p,.055))),'#88eed6ba',2);c.setLineDash([]);
+      }
     }
     for(let i=0;i<cols;i++){
       const [a,b,u]=project([(i-(cols-1)/2)*dx,-.66,h+.07]);
@@ -235,7 +246,7 @@ const Scene=(()=>{
         }
       }
     }
-    if(!home&&(scaleBy===1||own||selected))labels.push({p,x,y:project(at(0,1.46+ears,0))[1]-13});
+    if(!home&&(scaleBy===1||own||selected||view.overview))labels.push({p,x,y:project(at(0,1.46+ears,0))[1]-13});
     hits.push({x,y:y-u*.88,r:Math.max(scaleBy===1?18:9,u*.75),id:p.id});
   }
   function tintHex(cl,f){return '#'+cl.slice(1).match(/../g).map(v=>Math.floor(parseInt(v,16)*f).toString(16).padStart(2,'0')).join('')}
@@ -251,7 +262,7 @@ const Scene=(()=>{
     c.setTransform(ratio,0,0,ratio,0,0);W=w;H=h;c.lineJoin='round';c.lineCap='round';
     hits=[];
     const players=home?Array.from({length:6},(_,i)=>({id:i+1,color:[0,3,1,4,5,2][i],pos:[1,14,10,23,12,5][i],alive:true,opened:i!==3&&i!==1})):v.players;
-    const key=home?'home':v.phase+v.game;
+    const key=home?'home':v.phase+v.game+'-'+v.night;
     if(key!==lastKey){pose.clear();drag=0;lastKey=key}
     cols=night?players.length:Math.max(5,players.length);
     aim=home?-.13+.1*sn(time*.28):0;
@@ -268,6 +279,10 @@ const Scene=(()=>{
       const pt=[(j-(cols-1)*.94/2)*dx,0,-dz*1.6];
       if(j===0||j===cols-1)continue;
       add(pt,()=>tree(pt,.72+sn(j*9+2)*.22,j%2));
+    }
+    if(night)for(const k of v.trees||[]){
+      const pt=cell(k);
+      add(pt,()=>tree(pt,1.04,1));
     }
     const active=players.filter(p=>(!night||p.pos!=null)&&(p.alive!==false||p.body));
     for(const id of pose.keys())if(!active.some(p=>p.id===id))pose.delete(id);

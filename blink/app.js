@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s),panel=$('#panel'),shell=$('#shell'),modal=$('#modal'),canvas=$('#island');
-const scene=Scene.make(canvas), storage='blink4';
+const scene=Scene.make(canvas), storage='blink5';
 let data=null,net=null,v=null,target=0,offset=0,walk=null,lastMessage='',hold=0,toastTimer,linkCode='',drag,drawAt=0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>Date.now()+offset, player=id=>Game.get(v,id), me=()=>player(v.me);
@@ -9,6 +9,10 @@ const role=p=>p.spy?'卧底':'好人',tag=p=>`<span class="badge ${p.spy?'bad':'
 const nick=p=>`<b style="color:${COLORS[p.color]}">${esc(p.name)}</b>`;
 const btn=(a,s,cl='',extra='')=>`<button data-do="${a}" class="${cl}" ${extra}>${s}</button>`;
 const field=(id,placeholder,val='',len=8,extra='')=>`<input id="${id}" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(val)}" maxlength="${len}" ${extra}>`;
+let plan=null,aim=null,peekUntil=0,replay=null;
+const playing=()=>v?.phase==='night'&&v.alive;
+const planning=()=>playing()&&!live()&&!v.closeAt;
+const canFace=()=>live()||planning();
 function note(s){
   const t=$('#toast');t.textContent=s;t.hidden=false;
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,3000);
@@ -24,7 +28,7 @@ function store(){
 function layout(key,world=false){
   if(shell.className!==key){stopMove();scene.reset();window.scrollTo(0,0)}
   shell.className=key;$('#world').hidden=!world;$('#sight').hidden=key!=='play';
-  $('#exit').hidden=!data;
+  $('#exit').hidden=!data;$('#report').hidden=key!=='play';
 }
 function home(){
   modal.close();data=v=net=null;target=0;lastMessage='';$('#status').textContent='';
@@ -79,21 +83,33 @@ function send(action,args={}){
   }catch(e){note(e.message)}
 }
 function apply(next){
-  if(v&&next.phase==='night'&&next.epoch===v.epoch&&next.alive&&next.opened){
-    if(next.steps>v.steps)note('星灯已点亮 · 下一盏开始充能');
-    if(next.boost&&!v.boost)note('对视成功 · 充能加速');
-    if(!v.spy&&next.steps===v.steps&&next.progress===0&&next.taskAt>v.taskAt&&next.taskAt-next.now<=500&&Game.get(next,next.me).pos===v.station)note('顺序不对，再试一次');
+  const reset=v?.epoch!==next.epoch;
+  const opening=next.phase==='night'&&next.alive&&next.opened&&(reset||!v?.opened);
+  if(reset){
+    modal.close();stopMove();target=0;lastMessage='';plan=aim=null;peekUntil=0;replay=null;
+    clearTimeout(toastTimer);$('#toast').hidden=true;
+  }else if(next.phase==='night'&&next.alive){
+    if(next.boost&&!v.boost)note('对视成功 · 已加速，转头可断开');
+    if(next.notes[0]&&next.notes[0]!==v.notes[0])note(next.notes[0]);
+    if(next.opened&&v.opened&&next.progress===0&&next.taskAt>v.taskAt&&next.taskAt-next.now===420)note('顺序不对，再试一次');
   }
-  if(v?.epoch!==next.epoch){modal.close();stopMove();target=0;lastMessage=''}
+  if(!next.opened){stopMove();target=0}
   v=next;offset=v.now-Date.now();data.started=true;store();
   if(v.phase==='lobby')lobby();
   if(v.phase==='night'){
     if(v.message&&lastMessage!==v.message){note(v.message);lastMessage=v.message}
-    if(live())play();else sleeping();
+    if(v.alive)play();else spectate();
   }
   if(v.phase==='meeting')meeting();
   if(v.phase==='end')end();
   clock();
+  if(opening){
+    if(modal.open)modal.close();
+    const dest=plan,face=aim;plan=aim=null;
+    if(face!=null&&face!==me().facing)turn(face);
+    $('#heading').textContent='视野 '+headings[face??me().facing];
+    if(dest!=null)walkTo(dest);
+  }
 }
 function lobby(){
   layout('lobby',true);
@@ -101,7 +117,8 @@ function lobby(){
   panel.innerHTML=`<div class="row"><div><small>房间号</small><h2 class="number">${esc(data.code)}</h2></div>${btn('share','邀请好友 ↗','compact primary')}</div>
   <div class="row"><h3>已上岛　${list.length}/8</h3>${btn('rename','改昵称','plain')}</div>
   <div class="people">${list.map(p=>`<div>${nick(p)}<small>${p.id===1?' 房主':!p.online?' 离线':p.id===v.me?' 你':''}</small>${host()&&p.id!==1?btn('remove','×','plain',`data-id="${p.id}" aria-label="移除玩家"`):''}</div>`).join('')}</div>
-  <div class="row"><h3>卧底人数</h3>${host()?`<div class="row">${['自动',1,2].map((s,i)=>btn('count',s,'chip '+(v.count===i?'selected':''),'data-id="'+i+'"')).join('')}</div>`:v.spies+' 人'}</div>
+  <div class="row"><h3>卧底人数</h3>${host()?`<div class="row">${(list.length<7?['自动',1]:['自动',1,2]).map((s,i)=>btn('count',s,'chip '+((list.length<7&&v.count===2?0:v.count)===i?'selected':''),'data-id="'+i+'"')).join('')}</div>`:v.spies+' 人'}</div>
+  <p class="tip">大家全程看手机、当面聊。闭眼只指角色，出局后请保密。开局点「身份」私看。</p>
   ${host()?btn('start',ok?'开始游戏　·　'+v.spies+' 名卧底':list.length<5?'再等 '+(5-list.length)+' 人上岛':'等待玩家重连','primary full',ok?'':'disabled'):'<p>等待房主开始游戏…</p>'}`;
 }
 function invite(){return location.href.split('#')[0].split('?')[0]+'#'+data.code}
@@ -109,72 +126,73 @@ function share(){
   box(`<h2>邀请好友</h2><div id="qr"></div><h2 class="number">${data.code}</h2>${btn('copy','复制邀请链接','primary full')}`);
   if(typeof QRCode!=='undefined')new QRCode($('#qr'),{text:invite(),width:192,height:192,correctLevel:QRCode.CorrectLevel.M});
 }
-function sleeping(){
-  const key=v.alive?'asleep':'dead';
-  if(shell.className===key)return;
-  layout(key);
-  const ally=v.players.find(p=>p.spy&&p.id!==v.me);
-  panel.innerHTML=v.alive?`<div class="closedEye"><svg viewBox="0 0 200 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M26 35 Q100 116 174 35 M54 60l-11 15m39-4-4 17m40-17 4 17m24-28 11 15"/></svg></div>
-    <h2>你是<span class="${v.spy?'red':'mint'}">${role(v)}</span></h2>
-    <p>${v.spy?'走近目标，或诱导对视后出手。':'点日月图标自动前往，留意谁在靠近。'}${ally?'<br>你的同伴是 '+nick(ally):''}</p>
-    <div class="time"></div>
-    ${btn('open','睁眼','primary full','id="open"')}<p>整局仅一次，闭眼时也可能遇袭。</p>`:
-    `<div class="orb"></div><h2>你已出局</h2><p>请保持安静。讨论时可以旁听。</p><div class="time"></div>${solo()?btn('restart','重新练习'):''}`;
+function spectate(){
+  if(shell.className==='watch')return;
+  layout('watch',true);
+  panel.innerHTML='<h2>你已出局</h2><p>现在可以旁观全岛。请保持沉默，别让邻座看到你的屏幕。</p><div class="time"></div>'+(solo()?btn('restart','重新练习'):'');
 }
 function html(el,content){
   if(el._prev!==content){el.innerHTML=content;el._prev=content}
 }
 function targets(){
-  return v.players.filter(p=>p.alive&&p.id!==v.me&&!(v.spy&&p.spy));
+  return v.players.filter(p=>p.alive&&p.id!==v.me);
 }
-const headings=['↑','↗','→','↘','↓','↙','←','↖'];
+const headings=['↑','↗','→','↘','↓','↙','←','↖'],marks=['◆','●','▲','✦'];
 function turn(dir){
-  if(!live()||modal.open)return;
-  send('turn',{dir:(dir+8)%8});
+  if(!canFace()||modal.open)return;
+  dir=(dir+8)%8;
+  if(planning()){aim=dir;play();clock()}else send('turn',{dir});
 }
-const marks=['◆','●','▲','✦'];
+function routeTo(pos){
+  return Game.path(me().pos,pos,v.players.length,v.trees);
+}
+function valid(pos){return Game.valid(pos,v.players.length)&&!v.trees.includes(pos)}
+function prepare(pos){
+  if(!planning()||!valid(pos))return;
+  plan=pos===me().pos?null:pos;play();clock();
+}
+function showNotes(){
+  box('<h2>我的线索</h2>'+(v.notes.map(s=>'<p>'+esc(s)+'</p>').join('')||'<p>按下方符号听脚步，或睁眼后记下目击。线索只给你自己看。</p>'));
+}
 function play(){
   if(shell.className!=='play'){
     layout('play',true);
-    panel.innerHTML=`<div class="row hud"><div id="role"></div><strong class="time"></strong><div id="points"></div></div>
-    <div id="report"></div><div id="route"></div>
+    panel.innerHTML=`<div class="row hud"><div id="role">${btn('identity','身份','chip','id="identity"')}${btn('notes','线索','chip')}</div><strong class="time"></strong><div id="points"></div></div>
+    <div id="route"><strong id="cue"></strong><small id="hint"></small></div>
     <div class="row move">${[[-1,'←','左'],[10,'↑','上'],[-10,'↓','下'],[1,'→','右']].map(([d,s,name])=>btn('step',s,'','data-id="'+d+'" aria-label="向'+name+'移动"')).join('')}</div>
     <div id="targets"></div><div class="row" id="focus"></div><div id="actions"></div>`;
   }
-  const p=me(),opts=targets();
-  $('#heading').textContent='视野 '+headings[p.facing];
+  const p=me(),opts=targets(),on=live(),before=planning(),lamp=v.station===20?'月台':'日台';
+  $('#heading').textContent=(before?'预瞄 ':on?'视野 ':'听风 ')+headings[aim??p.facing];
+  for(const b of document.querySelectorAll('#sight button'))b.disabled=!canFace();
   if(!opts.some(q=>q.id===target))target=0;
-  const q=player(target),lock=q&&Game.mutual(p,q);
-  const ally=v.players.find(a=>a.spy&&a.id!==v.me);
-  html($('#role'),tag(p)+(ally?' <small>同伴 '+nick(ally)+'</small>':''));
+  if(!target)target=opts.find(q=>p.look===q.id)?.id||opts.find(q=>Game.dist(p.pos,q.pos)<=1)?.id||opts[0]?.id||0;
   html($('#points'),'✦ '+v.lit+' / '+v.goal);
   const fallen=v.players.filter(a=>a.body);
-  html($('#report'),fallen.length?btn('report','报警　·　'+fallen.map(a=>esc(a.name)).join('、')+' 倒下了','attack full'):'');
-  const looking=opts.filter(a=>a.look===p.id);
-  const selected=q?`${nick(q)}　${q.opened?'睁眼':'闭眼'} · ${Game.dist(q.pos,p.pos)} 格`:opts.length?'点选视野内的人':'转头寻找玩家';
-  html($('#focus'),`<div>${selected}</div>${btn('look',q&&p.look===target?(lock?'对视中 · 断开':'取消注视'):'注视',lock?'attack compact':'compact',q?'':'disabled')}`);
-  html($('#targets'),opts.map(a=>btn('target',(a.look===p.id?'◉ ':'')+nick(a),'chip '+(a.id===target?'selected':''),'data-id="'+a.id+'"')).join(''));
-  for(const b of document.querySelectorAll('.move button'))b.disabled=!Game.valid(p.pos+Number(b.dataset.id),v.players.length);
-  let route='';
-  if(!v.spy){
-    const moon=v.station===20, dx=Game.col(v.station)-Game.col(p.pos),dy=2-Game.row(p.pos);
-    const lamp=moon?'月台':'日台';
-    const path=[dy?'↑ '+dy+' 格':'',dx?(dx>0?'→ ':'← ')+Math.abs(dx)+' 格':''].filter(Boolean).join('　');
-    route=`<strong>${path?lamp+'　'+path:'已到'+lamp+' · '+(moon?'依次点亮星符':'从 1 点到 6')}</strong>`;
-    const prompt=moon?v.pattern.map((a,i)=>`<span class="${i<v.progress?'done':i===v.progress?'next':''}">${marks[a]}</span>`).join(''):'寻找数字 '+(v.progress+1)+' / 6';
-    const keys=moon?marks:v.pattern.map((_,i)=>v.pattern.indexOf(i)+1);
-    html($('#actions'),`<div class="row"><div class="pattern ${moon?'':'digits'}">${prompt}</div><small id="charge"></small></div><div class="row keys ${moon?'':'digits'}">${keys.map((m,i)=>btn('pulse',m,!moon&&m<=v.progress?'used':'','data-id="'+i+'" aria-label="'+(moon?'点亮 ':'校准 ')+m+'"')).join('')}</div>`);
+  html($('#report'),on&&fallen.length?btn('report','报警 · '+fallen.map(a=>esc(a.name)).join('、')+' 倒下了','attack compact'):'');
+  if(on){
+    html($('#targets'),opts.length?opts.map(a=>btn('target',(a.opened?'◉ ':'○ ')+nick(a),'chip '+(a.id===target?'selected':''),'data-id="'+a.id+'"')).join(''):'<small>滑动棋盘转头 · 点空格走过去</small>');
+    html($('#focus'),btn('go','去'+lamp,'primary',p.pos===v.station?'disabled':'')+
+      btn('wave',v.wave?'回望':'招手','','id="wave"')+btn(v.spy?'strike':'record',v.spy?'出手':'记下','','id="skill"'));
   }else{
-    route=`<strong>${!q?'转头观察，走近目标':lock?'对视中 · 可以隔空出手':Game.dist(q.pos,p.pos)<=1?'已近身 · 在袭击范围内':'靠近目标，或等待对方回望'}</strong>`;
-    html($('#actions'),`<div class="row">${btn('strike','袭击','attack','id="strike"')}</div>`);
+    html($('#targets'),before?Game.lamps(v.players.length).map((pos,i)=>btn('plan','预走到'+Game.names[i],'chip '+(plan===pos?'selected':''),'data-id="'+pos+'"')).join('')+btn('cancel','重置','chip'):
+      '<small>本夜已睁过眼 · 听脚步，和朋友核对位置</small>');
+    html($('#focus'),before?btn('open','睁眼','primary','id="open"')+btn('auto','自动睁眼','','id="auto"'):
+      btn('notes','看线索','primary')+btn('help','玩法'));
   }
-  html($('#route'),route+`<small>${looking.length?looking.map(nick).join('、')+' 正注视你':p.look?'你在注视 '+nick(player(p.look)):v.spy?'移动或转头会断开注视':'对视可加速充能，也可能遇袭'}</small>`);
+  for(const b of document.querySelectorAll('.move button'))b.disabled=!canFace()||!valid((before?plan??p.pos:p.pos)+Number(b.dataset.id));
+  const symbols=!on||v.station===20;
+  const prompt=symbols?v.pattern.map((a,i)=>`<span class="${i<v.progress?'done':i===v.progress?'next':''}">${marks[a]}</span>`).join(''):'寻找数字 '+(v.progress+1)+' / 6';
+  const keys=symbols?marks:v.pattern.map((_,i)=>v.pattern.indexOf(i)+1);
+  const verb=on?symbols?'点亮 ':'校准 ':'听风 ';
+  html($('#actions'),`<div class="row"><div class="pattern ${symbols?'':'digits'}">${prompt}</div><small id="charge"></small></div><div class="row keys ${symbols?'':'digits'}">${keys.map((m,i)=>btn(on?'pulse':'listen',m,!symbols&&m<=v.progress?'used':'','data-id="'+i+'" aria-label="'+verb+m+'"')).join('')}</div>`);
 }
 function meeting(){
   if(shell.className!=='meeting'){
     layout('meeting');
     panel.innerHTML=`<div class="row"><h2>${solo()?'放逐投票':'当面讨论'}</h2><strong class="time"></strong></div>
-    <p>${nick(player(v.reporter))} 报警 · ${v.dead.map(id=>nick(player(id))).join('、')} 已倒下</p>
+    <p>第 ${v.night} 夜 · ${v.reporter?nick(player(v.reporter))+' 报警':'天亮了'} · ${v.dead.length?v.dead.map(id=>nick(player(id))).join('、')+' 已出局':'平安夜'}</p>
+    ${v.alive&&v.notes.length?'<details open><summary>我的线索 · 仅自己可见</summary>'+v.notes.map(x=>'<p>'+esc(x)+'</p>').join('')+'</details>':''}
     <div id="votes"></div>`;
   }
   const list=v.players.filter(p=>p.alive),can=v.alive&&v.myVote===undefined;
@@ -188,31 +206,79 @@ function end(){
   const won=v.spy===(v.winner==='spy');
   panel.innerHTML=`<div class="eyebrow">${won?'你的阵营获胜':'你的阵营落败'}</div>
     <h2 class="${v.winner==='spy'?'red':'mint'}">${v.winner==='spy'?'卧底':'好人'}获胜</h2><p>${esc(v.why)} · 星灯 ${v.lit}/${v.goal}</p>
+    ${v.reel.length?'<div class="film"><canvas id="replay" aria-label="全岛回放"></canvas><div class="row"><strong id="caption"></strong>'+btn('again','重播','chip')+'</div></div>':''}
     <div class="recap">${v.players.map(p=>`<div>${tag(p)} ${nick(p)}${p.id===v.me?' · 我':''}<small>${p.deadBy||'存活'}${p.spy?'':' · '+p.steps+' 盏'}</small></div>`).join('')}</div>
-    ${v.events.length?`<details><summary>对局回放</summary>${v.events.map(s=>'<p>'+esc(s)+'</p>').join('')}</details>`:''}
+    ${v.events.length?`<details><summary>完整记录</summary>${v.events.map(s=>'<p>'+esc(s)+'</p>').join('')}</details>`:''}
     <div class="row">${solo()?btn('restart','再练一局','primary')+btn('swap','换个身份'):host()?btn('start','再来一局','primary')+btn('lobby','回大厅'):'<p>等待房主开下一局…</p>'}</div>`;
+  if(v.reel.length)beginReplay();
 }
-
+function beginReplay(){
+  const frames=[];
+  for(const f of v.reel){
+    frames.push(f);
+    if(f.at(-1))for(let i=0;i<(f.at(-1).includes('淘汰')?10:5);i++)frames.push(f);
+  }
+  replay={scene:Scene.make($('#replay')),at:null,last:-1,frames};
+}
+function playFilm(t){
+  if(!replay||!v?.reel?.length)return;
+  const r=replay;
+  if(r.at===null)r.at=t;
+  const i=Math.min(r.frames.length-1,Math.floor((t-r.at)*r.frames.length/12000));
+  const [night,sec,...cells]=r.frames[i];cells.pop();
+  if(i!==r.last){
+    r.last=i;
+    const recent=r.frames.slice(0,i+1).reverse().find(f=>f[0]===night&&f.at(-1));
+    $('#caption').textContent='第 '+night+' 夜 · '+sec+' 秒　'+(recent?.at(-1)||'全岛回放');
+  }
+  const players=v.players.map((p,k)=>{
+    const code=cells[k];
+    return {...p,pos:code<0?undefined:code%30,facing:Math.floor(code%240/30),opened:code>=240&&code<480,alive:code>=0&&code<480,body:code>=480};
+  });
+  r.scene.frame({phase:'night',me:0,game:night,players,trees:v.scenery[night-1],overview:true},t);
+}
 function clock(){
   if(!v||v.phase==='lobby'||v.phase==='end')return;
   const t=now(),sec=at=>Math.max(0,Math.ceil((at-t)/1000));
   const put=(el,txt)=>{if(el.textContent!==txt)el.textContent=txt};
   const left=sec(v.until),pre=sec(v.launch);
-  put($('.time'),pre?'准备 '+pre:Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
-  if(!live()){
-    if($('#open'))$('#open').disabled=pre>0;
-    return;
-  }
-  if(v.spy){
-    const q=player(target);
-    const b=$('#strike');
-    b.disabled=v.killAt>t||!q||Game.dist(me().pos,q.pos)>1&&!Game.mutual(me(),q);
-    put(b,'袭击'+(v.killAt>t?' '+sec(v.killAt)+'s':''));
+  put($('.time'),pre?'准备 '+pre:(playing()?'第 '+v.night+' 夜 · ':'')+left+'s');
+  if(!playing())return;
+  const p=me(),q=player(target),on=live(),before=planning(),moon=v.station===20,lamp=moon?'月台':'日台';
+  const ally=v.players.find(a=>a.id!==v.me&&a.spy);
+  put($('#identity'),peekUntil>t?role(p):'身份');
+  let cue='',hint='',charge='';
+  if(!on){
+    const auto=sec(v.openAt);
+    if(before){
+      $('#open').disabled=pre>0;
+      put($('#open'),pre?'准备中':'睁眼 15s');
+      put($('#auto'),auto+'s 后睁眼'+(v.scheduled?' · 撤销':auto>5?' · 提前':''));
+      $('#auto').disabled=!v.scheduled&&auto<=5;
+    }
+    cue=pre?'点「身份」私看 · 全程可当面聊':before?'闭眼听风 · 按顺序点下方星符':'已闭眼 · 继续点星符听脚步';
+    hint=before?(plan==null?'可预选路线，睁眼后自动步行':'已规划 '+(routeTo(plan).length-1)+' 步 · 睁眼后出发')+(v.spy&&t<v.killAt?' · 保护 '+sec(v.killAt)+'s':''):v.notes[0]||'听到的脚步不含你自己';
+    if(before&&v.notes[0]&&plan==null)hint=v.notes[0];
+    charge=v.taskAt>t+250?'回声 '+sec(v.taskAt)+'s':'听近 6 秒脚步';
   }else{
-    const d=v.station!==me().pos;
-    put($('#charge'),v.taskAt>t+500?'充能 '+sec(v.taskAt)+'s'+(v.boost?' · 已加速':''):d?'请先到任务点':'已点亮 '+v.steps+' 盏');
-    for(const b of document.querySelectorAll('.keys button'))b.disabled=d||v.taskAt>t||b.classList.contains('used');
+    const gap=q?Game.dist(p.pos,q.pos):Infinity,locked=v.since&&p.look&&player(p.look);
+    const elapsed=locked?t-v.since:0,at=p.pos===v.station;
+    const reach=q&&!q.spy&&(gap<=1||locked&&locked.id===target&&elapsed>=2000);
+    const b=$('#skill');
+    b.disabled=v.spy?!reach||t<v.killAt:!q;
+    if(v.spy)put(b,v.killAt>=v.until?'已出手':v.killAt>t?'出手 '+sec(v.killAt)+'s':'出手');
+    $('#wave').disabled=!v.wave&&(!q||!gap||t<v.waveAt);
+    const action=at?(moon?'依次点星符':'从 1 点到 6'):'去'+lamp+' · '+(routeTo(v.station).length-1)+' 步';
+    cue='睁眼 '+sec(v.closeAt)+'s · '+action;
+    hint=v.wide?'日台环视 '+sec(v.wideUntil)+'s · 树后仍不可见':q?q.name+' · '+(q.opened?'睁眼':'闭眼')+' · '+gap+' 格'+(q.spy?' · 同伴':''):v.notes[0]||'转头寻找朋友，招手邀请对视';
+    if(on&&v.spy&&v.killAt>=v.until)hint='本夜已出手 · 可继续伪装点灯';
+    if(v.wave&&!locked)hint=player(v.wave.id).name+' 向你招手 '+headings[v.wave.dir]+' · 点回望';
+    if(locked&&elapsed>=500)hint='与 '+locked.name+' 对视 '+(elapsed/1000).toFixed(1)+'s · '+(elapsed>=2000?'可被袭击，转头断开':elapsed>=1500?'已加速，快转头！':'1.5s 加速 / 2s 危险');
+    charge=v.taskAt>t+450?'充能 '+sec(v.taskAt)+'s':!at?'到'+lamp+'后操作':v.spy?'模拟点灯':moon?'依次点亮':'按数字顺序';
   }
+  if(peekUntil>t)hint=ally?'同伴 '+ally.name+' · 每夜共一次出手':v.spy?'近身或对视 2 秒可出手 · 点灯可伪装':'点灯或找齐卧底 · 当心对视超过 2 秒';
+  put($('#cue'),cue);put($('#hint'),hint);put($('#charge'),charge);
+  for(const b of document.querySelectorAll('.keys button'))b.disabled=on&&v.station!==p.pos||v.taskAt>t||b.classList.contains('used');
 }
 function quit(){
   net?.stop();linkCode='';history.replaceState(null,'',location.href.split('#')[0]);home();store();
@@ -257,11 +323,26 @@ document.addEventListener('click',async e=>{
       case 'count':if(host()&&v.phase==='lobby'){data.state.count=id;changed()}break;
       case 'lobby':if(host()&&v.phase==='end'){Game.lobby(data.state);changed()}break;
       case 'start':if(host()){Game.start(data.state);changed()}break;
-      case 'turn':if(live())turn(me().facing+id);break;
+      case 'identity':peekUntil=peekUntil>now()?0:now()+2700;clock();break;
+      case 'notes':showNotes();break;
+      case 'again':beginReplay();break;
+      case 'plan':prepare(id);break;
+      case 'cancel':plan=aim=null;play();clock();break;
+      case 'auto':send('schedule');break;
+      case 'go':walkTo(v.station);break;
+      case 'turn':if(canFace())turn((aim??me().facing)+id);break;
       case 'target':select(id);break;
-      case 'look':case 'strike':send(a,{target});break;
-      case 'step':if(!e.detail)send(a,{dir:id});break;
-      case 'pulse':send(a,{key:id});break;
+      case 'wave':
+        if(v.wave){
+          target=v.wave.id;
+          if(player(target)?.alive)send('look',{target});else turn(v.wave.dir);
+          play();clock();
+        }
+        else if(target){send('wave',{target});note('已招手 · 对方睁眼时能看到邀请')}
+        break;
+      case 'record':case 'strike':send(a,{target});break;
+      case 'step':if(planning())prepare((plan??me().pos)+id);else if(!e.detail)send(a,{dir:id});break;
+      case 'listen':case 'pulse':send(a,{key:id});break;
       case 'open':case 'report':send(a);break;
       case 'vote':box('<h2>'+(id?'投票放逐 '+nick(player(id)):'本轮弃权')+'？</h2><div class="row">'+btn('close','取消')+btn('confirm','确认','primary','data-id="'+id+'"')+'</div>');break;
       case 'confirm':modal.close();send('vote',{target:id});break;
@@ -270,18 +351,19 @@ document.addEventListener('click',async e=>{
 });
 function stopMove(){clearInterval(hold);hold=0;walk=null}
 function walkTo(pos){
-  if(!live()||!Game.valid(pos,v.players.length))return;
+  if(!live()||!valid(pos))return;
   stopMove();walk=pos;
   const step=()=>{
     if(!live()||modal.open||me().pos===pos)return stopMove();
-    send('step',{dir:Game.dir(me().pos,pos)});
+    const route=routeTo(pos);if(route.length<2)return stopMove();
+    send('step',{dir:route[1]-me().pos});
   };
   hold=setInterval(step,325);step();
 }
 function move(dir){
   if(!live()||modal.open)return;
   stopMove();send('step',{dir});
-  hold=setInterval(()=>live()&&!modal.open&&Game.valid(me().pos+dir,v.players.length)?send('step',{dir}):stopMove(),325);
+  hold=setInterval(()=>live()&&!modal.open&&valid(me().pos+dir)?send('step',{dir}):stopMove(),325);
 }
 document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.tagName==='INPUT'&&!e.isComposing){
@@ -302,21 +384,21 @@ canvas.addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.pointer)return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   drag.path=Math.max(drag.path,Math.hypot(dx,dy));
-  if(live()){
+  if(canFace()){
     if(Math.hypot(dx,dy)>14){
       const dir=(Math.round(Math.atan2(dx,-dy)*4/Math.PI)+8)%8;
       if(dir!==drag.dir){drag.dir=dir;turn(dir)}
     }
-  }else scene.spin(e.clientX-drag.lastX);
+  }else if(!playing())scene.spin(e.clientX-drag.lastX);
   drag.lastX=e.clientX;
 });
 document.addEventListener('pointerup',e=>{
   if(drag&&drag.pointer!==e.pointerId)return;
   if(!drag&&walk===null)stopMove();
-  if(drag&&live()&&drag.path<9&&Math.abs(e.clientY-drag.y)<10){
+  if(drag&&canFace()&&drag.path<9&&Math.abs(e.clientY-drag.y)<10){
     const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
     const id=scene.pick(x,y);
-    if(id){stopMove();select(id)}else walkTo(scene.tileAt(x,y));
+    if(planning())prepare(scene.tileAt(x,y));else if(id){stopMove();select(id)}else walkTo(scene.tileAt(x,y));
   }
   drag=null;
 });
@@ -329,8 +411,11 @@ document.addEventListener('visibilitychange',()=>{stopMove();tick()});
 setInterval(tick,105);
 function paint(t){
   requestAnimationFrame(paint);
-  if(document.hidden||$('#world').hidden||t-drawAt<(live()?30:45))return;
-  drawAt=t;scene.frame(v?{...v,now:now(),target,walk}:null,t);
+  if(document.hidden||t-drawAt<(live()?30:45))return;
+  drawAt=t;
+  if(v?.phase==='end')return playFilm(t);
+  if($('#world').hidden)return;
+  scene.frame(v?{...v,now:now(),target,walk:walk??plan,aim}:null,t);
 }
 function init(){
   linkCode=location.hash.match(/^#(\d{6})$/)?.[1]||'';

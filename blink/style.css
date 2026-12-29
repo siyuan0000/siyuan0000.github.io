@@ -153,3 +153,56 @@ summary{cursor:pointer}
 #heading{width:72px;text-align:center;white-space:nowrap;font-size:15px;font-weight:700}
 #targets:empty{margin-top:8px}
 @media(max-width:520px){#sight{top:4px}#heading{width:60px;font-size:14px}#sight button{width:42px;min-height:38px}}
+/* Day and night share the same screen geometry, controls and palette. */
+.tip{margin:12px 0 0;font-size:13px;line-height:1.6}
+.play #role{display:flex;gap:6px}
+#role .chip{padding:5px 10px}
+.play .time{font-size:18px}
+#route{min-width:0}
+#hint,#cue{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#targets,#targets:empty{height:42px;flex-wrap:nowrap;align-items:center;overflow-x:auto;scrollbar-width:none}
+#targets>*{flex-shrink:0}
+#focus{gap:7px}
+#focus button{font-size:15px;padding:7px 3px;white-space:nowrap}
+#focus .primary:disabled{opacity:.75}
+#report,#report:not(:empty){position:absolute;bottom:1%;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;margin:0;z-index:1}
+#report button{box-shadow:0 5px 24px #21072277;max-width:100%;overflow-wrap:anywhere}
+#toast{bottom:auto;top:9%;font-size:14px;padding:9px 14px}
+#charge{white-space:nowrap}
+.film{margin:6px 0 14px}
+#replay{height:clamp(180px,31svh,300px);cursor:default;border-radius:20px;touch-action:pan-y}
+.film .row{padding:7px 0;font-size:14px;color:var(--sun);overflow-wrap:anywhere}
+.film button{flex-shrink:0}
+.watch #panel{text-align:center}
+.meeting details p{font-size:13px;margin:4px 0}
+.meeting details{margin:0 0 14px}
+@media(max-width:830px) and (orientation:portrait),(max-width:680px){
+ .play{gap:5px}
+ .play #world{height:clamp(183px,calc(100svh - 426px - env(safe-area-inset-bottom)),min(95vw,510px))}
+ .play #panel{width:min(93%,480px)}
+ .play .hud{gap:4px;padding-bottom:5px}
+ .play #route{margin:6px 0;line-height:1.5}
+ #targets,#targets:empty{height:38px;margin:5px 0}
+ .play .time{font-size:16px}
+ #points{font-size:14px}
+ .play .keys button{height:49px}
+ #role .chip{font-size:13px;min-height:36px}
+ .film .row{font-size:13px}
+}
+@media(max-width:360px),(max-height:690px){
+ #role .chip{padding:4px 7px}
+ #focus button{font-size:13px}
+ .play .time{font-size:15px}
+ .play #route small{font-size:12px}
+ .play #world{height:clamp(158px,calc(100svh - 397px),320px)}
+ .play #actions{margin-top:5px;padding-top:4px}
+ .play #panel button:not(.compact,.chip){min-height:39px}
+ .play .keys button{height:43px}
+}
+@media(min-width:681px) and (max-height:570px) and (orientation:landscape){
+ .play #world{height:85svh}
+ #targets,#targets:empty{margin:3px 0;height:38px}
+ #focus button{padding:5px 2px}
+ .play #route{gap:0}
+ .play #panel{min-width:0}
+}
