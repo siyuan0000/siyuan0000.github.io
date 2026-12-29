@@ -43,7 +43,7 @@ const Game=(()=>{
   }
   function lobby(s){
     s.players=s.players.map(({id,name,color,online,bot})=>({id,name,color,online,bot}));
-    s.epoch++;s.phase='lobby';s.count=0;s.chat=[];s.events=[];s.meeting=null;
+    s.epoch++;s.phase='lobby';s.count=0;s.events=[];s.meeting=null;
   }
   function start(s,t=Date.now(),practice=''){
     if(!['lobby','end'].includes(s.phase))fail('游戏已开始');
@@ -57,7 +57,7 @@ const Game=(()=>{
     }
     const launch=t+(practice?0:7000);
     Object.assign(s,{game:s.game+1,epoch:s.epoch+1,phase:'night',practice:!!practice,
-      launch,until:launch+150000,goal:3*(n-k),lit:0,chat:[],meeting:null,events:[],winner:'',why:'',message:'',meetings:0});
+      launch,until:launch+150000,goal:3*(n-k),lit:0,meeting:null,events:[],winner:'',why:'',message:'',meetings:0});
     for(const [i,p] of order.entries()){
       const spy=roles.indexOf(p)<k,pos=i,goal=lamps(n)[i<n/2?0:1];
       Object.assign(p,{spy,pos,alive:true,opened:false,look:0,marked:false,deadBy:'',steps:0,
@@ -93,7 +93,7 @@ const Game=(()=>{
     dead.forEach(q=>q.marked=true);
     s.phase='meeting';s.epoch++;s.meetings++;
     s.meeting={reporter:p.id,dead:dead.map(d=>d.id),remaining:s.until-t,t0:t,ballots:{}};
-    s.chat=[];s.until=t+45000;
+    s.until=t+45000;
     s.events.push(p.name+' 报警，发现 '+dead.map(x=>x.name).join('、'));
     for(const a of s.players){a.look=0;a.nextAI=t+2400+Math.random()*5800}
   }
@@ -126,11 +126,6 @@ const Game=(()=>{
     if(!p.alive||s.phase==='end'||t>=s.until)return false;
     if(s.phase==='meeting'){
       const v=s.meeting.ballots;
-      if(a==='chat'){
-        const text=clean(m.text,90);if(!text)return false;
-        if(s.chat.filter(x=>x.id===id&&t-x.t<1200).length>=2)fail('发言太快啦');
-        s.chat.push({id,text,t});s.chat=s.chat.slice(-45);return true;
-      }
       if(a!=='vote'||Object.hasOwn(v,id)||m.target===id||!(m.target===0||get(s,m.target)?.alive))return false;
       v[id]=m.target;
       if(living(s).every(q=>Object.hasOwn(v,q.id)))resolve(s,t);
@@ -221,15 +216,10 @@ const Game=(()=>{
     const others=living(s).filter(x=>x!==b);
     b.nextAI=t+900+Math.random()*1100;
     if(s.phase==='meeting'){
-      if(!s.chat.some(c=>c.id===b.id)){
-        const msg=!b.opened?'我当时还没睁眼。':b.seen?'我看见 '+get(s,b.seen).name+' 在现场动手了。':
-          b.spy?'我在赶路，没看清是谁。':'我修了 '+b.steps+' 盏灯，没看到凶手。';
-        send('chat',{text:msg});b.nextAI=t+4600+Math.random()*4200;
-      }else{
-        const accused=others.find(o=>s.chat.some(c=>c.id!==o.id&&c.text==='我看见 '+o.name+' 在现场动手了。'));
-        b.nextAI=t+50000;
-        send('vote',{target:b.spy?sample(others.filter(x=>!x.spy))?.id||0:b.seen||(accused&&Math.random()<.65?accused.id:0)});
-      }
+      const witnesses=others.filter(o=>o.bot&&o.seen&&get(s,o.seen)?.alive);
+      const suspect=b.seen||(witnesses.length&&Math.random()<.65?sample(witnesses).seen:0);
+      b.nextAI=t+50000;
+      send('vote',{target:b.spy?sample(others.filter(x=>!x.spy))?.id||0:suspect});
       return;
     }
     if(!b.opened){send('open');return}
@@ -276,7 +266,7 @@ const Game=(()=>{
     Object.assign(v,{lit:s.lit,goal:s.goal,launch:s.launch,until:s.until,opened:p.opened,alive:p.alive,spy:p.spy,meetings:s.meetings});
     if(see&&p.flash?.until>t&&inView(p,p.flash.from)&&inView(p,p.flash.to))v.flash=p.flash;
     if(see)Object.assign(v,p.spy?{killAt:p.killAt}:{pattern:p.pattern.slice(),progress:p.progress,station:p.goal,steps:p.steps,taskAt:p.taskAt,boost:p.boost});
-    if(m)Object.assign(v,{reporter:m.reporter,dead:m.dead,chat:s.chat,myVote:m.ballots[id]});
+    if(m)Object.assign(v,{reporter:m.reporter,dead:m.dead,myVote:m.ballots[id]});
     if(night&&s.noticeUntil>t)v.message=s.message;
     if(end)Object.assign(v,{winner:s.winner,why:s.why,events:s.events});
     return v;

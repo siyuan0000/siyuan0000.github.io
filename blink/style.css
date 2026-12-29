@@ -82,11 +82,11 @@ main:is(.center,.asleep,.dead){text-align:center;grid-template-columns:min(88%,3
 .pattern{display:flex;gap:10px;font-size:20px;color:#a9b7d2}
 .done{color:var(--mint)}
 .next{color:var(--sun);border-bottom:2px solid}
-#chat{height:clamp(110px,29svh,280px);overflow:auto;padding:16px;border-radius:17px;background:#111b33;font-size:15px;line-height:1.7;overflow-wrap:anywhere}
-#chat div+div{margin-top:6px}
-#speak{margin-top:8px}
+.meeting .time{font-size:30px}
+.meeting #votes{border-top:1px solid var(--edge);padding-top:4px}
+.meeting #votes h3{margin:12px 0}
 .ballots{grid-template-columns:repeat(3,minmax(0,1fr))}
-.ballots button{font-size:14px;padding:7px;overflow-wrap:anywhere}
+.ballots button{font-size:15px;min-height:58px;padding:8px;overflow-wrap:anywhere}
 .ballots button:disabled{opacity:.77}
 .end h2{margin:8px 0 0;font-size:34px}
 .recap{display:grid;gap:7px;margin:18px 0 26px}

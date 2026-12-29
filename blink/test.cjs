@@ -85,7 +85,7 @@ for(let n=5;n<=8;n++){
   assert(!run(c,'report'));assert(!run(a,'report'));assert(run(b,'report',16100));
   assert.equal(s.phase,'meeting');
   assert(!run(a,'chat',16400,null,{text:'x'}));assert(!run(a,'vote',16500,bad));
-  assert(run(c,'chat',16600,null,{text:'hi'}));assert(run(b,'vote',17000,bad));assert(!run(b,'vote',17001,bad));
+  assert(!run(c,'chat',16600,null,{text:'hi'}));assert(run(b,'vote',17000,bad));assert(!run(b,'vote',17001,bad));
   assert(!run(c,'open',17500));assert(!run(b,'step',17600,null,{dir:1}));
   for(const p of s.players.filter(p=>p.alive&&p!==b))assert(run(p,'vote',19000,{id:0}));
   assert.equal(s.phase,'night');assert.equal(s.until,159900);
@@ -201,11 +201,46 @@ async function testClients(){
  await spy.click('strike');assert.equal(a.run('v.alive'),false);
  await b.click('report');assert(table.every(c=>c.run('v.phase==="meeting"')));
  a.run('send("chat",{text:"ghost"})');b.run('send("chat",{text:"<b>hi</b>"})');await flush();
- assert.equal(h.run('v.chat.length'),1);assert.match(h.el('#chat').innerHTML,/&lt;b&gt;/);
- for(const c of table.filter(c=>c!==a))await c.click('confirm',c===spy?0:spy.run('v.me'));
+ assert(!h.run('"chat" in data.state'));
+ for(const client of table){
+   assert(!client.run('"chat" in v'));
+   assert.doesNotMatch(client.el('#panel').innerHTML,/<input|<form|<textarea|发送|role="log"/);
+   assert.match(client.el('#panel').innerHTML,/当面讨论/);
+   assert.match(client.el('#votes').innerHTML,/4 票放逐/);
+ }
+ assert.match(a.el('#votes').innerHTML,/出局/);
+ for(const c of table.filter(c=>c!==a)){
+   const target=c===spy?0:spy.run('v.me');
+   await c.click('vote',target);
+   assert.match(c.el('#modal').innerHTML,/确认/);
+   await c.click('confirm',target);
+ }
  assert(table.every(c=>c.run('v.phase==="end"&&v.winner==="good"')));
  await h.click('lobby');assert(table.every(c=>c.run('v.phase==="lobby"')));
  const p=client('solo');await p.click('solo');await p.click('spy');await p.click('open');assert(p.run('v.spy&&live()'));
- console.log('8 simulated browser contexts passed: create, join, full room, reconnect, open, attack, report, escaped chat, votes, replay lobby, solo');
+ const good=client('练习');
+ good.run('let fakeNow=Date.now();Date.now=()=>fakeNow');
+ await good.click('solo');await good.click('good');await good.click('open');
+ const stations=new Set();
+ for(let round=1;round<=2;round++){
+   const station=good.run('v.station');
+   stations.add(station);
+   for(let i=0;i<10&&good.run('me().pos!==v.station');i++){
+     good.run('fakeNow+=330');
+     await good.click('step',good.run('Game.dir(me().pos,v.station)'));
+   }
+   assert.equal(good.run('me().pos'),station);
+   const actions=good.el('#actions').innerHTML;
+   assert.match(actions,station===20?/点亮/:/校准/);
+   for(const key of good.run('v.pattern.slice()')){
+     good.run('fakeNow+=450');
+     await good.click('pulse',key);
+   }
+   assert.equal(good.run('v.lit'),round);
+   good.run('fakeNow+=17000');
+ }
+ assert.equal(stations.size,2);
+ console.log('Both stations completed through in-game movement and task buttons');
+ console.log('8 simulated browser contexts passed: create, join, full room, reconnect, open, attack, report, face-to-face discussion without chat, votes, replay lobby, solo');
 }
 testClients().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s),panel=$('#panel'),shell=$('#shell'),modal=$('#modal'),canvas=$('#island');
-const scene=Scene.make(canvas), storage='blink3';
+const scene=Scene.make(canvas), storage='blink4';
 let data=null,net=null,v=null,target=0,offset=0,walk=null,lastMessage='',hold=0,toastTimer,linkCode='',drag,drawAt=0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>Date.now()+offset, player=id=>Game.get(v,id), me=()=>player(v.me);
@@ -173,21 +173,15 @@ function play(){
 function meeting(){
   if(shell.className!=='meeting'){
     layout('meeting');
-    panel.innerHTML=`<div class="row"><h2>集中讨论</h2><strong class="time"></strong></div>
+    panel.innerHTML=`<div class="row"><h2>${solo()?'放逐投票':'当面讨论'}</h2><strong class="time"></strong></div>
     <p>${nick(player(v.reporter))} 报警 · ${v.dead.map(id=>nick(player(id))).join('、')} 已倒下</p>
-    <div id="chat" role="log"></div>
-    <form id="speak" class="row">${field('text','说说你看到了什么…','',90)}<button class="primary compact">发送</button></form>
     <div id="votes"></div>`;
   }
-  const chat=$('#chat'),bottom=chat.scrollHeight-chat.clientHeight-chat.scrollTop<40;
-  html(chat,v.chat.map(c=>`<div>${nick(player(c.id))}　${esc(c.text)}</div>`).join('')||'<small>夜间已暂停，存活玩家可发言。</small>');
-  if(bottom)chat.scrollTop=chat.scrollHeight;
-  $('#speak').hidden=!v.alive;
   const list=v.players.filter(p=>p.alive),can=v.alive&&v.myVote===undefined;
-  html($('#votes'),`<div class="row"><h3>放逐投票　${list.filter(p=>p.voted).length}/${list.length}</h3><small>超过半数生效</small></div>
+  html($('#votes'),`<div class="row"><h3>已投票　${list.filter(p=>p.voted).length}/${list.length}</h3><small>${Math.floor(list.length/2)+1} 票放逐</small></div>
   <div class="ballots">${list.map(p=>btn('vote',nick(p)+(p.id===v.me?' · 我':p.voted?' ✓':''),v.myVote===p.id?'selected':'',`data-id="${p.id}" ${can&&p.id!==v.me?'':'disabled'}`)).join('')}
   ${btn('vote','弃权',v.myVote===0?'selected':'','data-id="0" '+(can?'':'disabled'))}</div>
-  ${can?'':`<p>${v.alive?'你已投票，等待其他人…':'已出局，仅可旁听。'}</p>`}`);
+  ${can?'':`<p>${v.alive?'你已投票，等待其他人…':'你已出局，请保持安静。'}</p>`}`);
 }
 function end(){
   layout('end');
@@ -273,10 +267,6 @@ document.addEventListener('click',async e=>{
       case 'confirm':modal.close();send('vote',{target:id});break;
     }
   }catch(err){if(modal.open){let tip=modal.querySelector('.error');if(!tip){tip=document.createElement('p');tip.className='error red';modal.append(tip)}tip.textContent=err.message}else note(err.message)}
-});
-document.addEventListener('submit',e=>{
-  e.preventDefault();
-  if(e.target.id==='speak'){send('chat',{text:$('#text').value});$('#text').value='';$('#text').focus()}
 });
 function stopMove(){clearInterval(hold);hold=0;walk=null}
 function walkTo(pos){
