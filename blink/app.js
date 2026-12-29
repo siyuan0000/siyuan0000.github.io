@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),panel=$('#panel'),shell=$('#shell'),modal=$('#modal'),canvas=$('#island');
-const scene=Scene.make(canvas), storage='blink1';
-let data=null,net=null,v=null,target=0,offset=0,notice='',lastMessage='',hold=0,toastTimer,linkCode='',drag,drawAt=0;
+const scene=Scene.make(canvas), storage='blink2';
+let data=null,net=null,v=null,target=0,offset=0,walk=null,lastMessage='',hold=0,toastTimer,linkCode='',drag,drawAt=0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>Date.now()+offset, player=id=>Game.get(v,id), me=()=>player(v.me);
 const solo=()=>data?.mode==='solo', host=()=>data?.mode==='host', live=()=>v?.phase==='night'&&v.opened&&v.alive;
@@ -82,7 +82,7 @@ function apply(next){
   if(v&&next.phase==='night'&&next.epoch===v.epoch&&next.alive&&next.opened){
     if(next.steps>v.steps)note('星灯已点亮 · 下一盏开始充能');
     if(next.boost&&!v.boost)note('对视成功 · 充能加速');
-    if(next.steps===v.steps&&v.progress>0&&next.progress===0&&Game.get(next,next.me).pos===v.station)note('顺序不对，再试一次');
+    if(!v.spy&&next.steps===v.steps&&next.progress===0&&next.taskAt>v.taskAt&&next.taskAt-next.now<=500&&Game.get(next,next.me).pos===v.station)note('顺序不对，再试一次');
   }
   if(v?.epoch!==next.epoch){modal.close();stopMove();target=0;lastMessage=''}
   v=next;offset=v.now-Date.now();data.started=true;store();
@@ -116,7 +116,7 @@ function sleeping(){
   const ally=v.players.find(p=>p.spy&&p.id!==v.me);
   panel.innerHTML=v.alive?`<div class="closedEye"><svg viewBox="0 0 200 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M26 35 Q100 116 174 35 M54 60l-11 15m39-4-4 17m40-17 4 17m24-28 11 15"/></svg></div>
     <h2>你是<span class="${v.spy?'red':'mint'}">${role(v)}</span></h2>
-    <p>${v.spy?'闪现近身，或诱导对视后出手。':'点亮星灯，留意谁在靠近。'}${ally?'<br>你的同伴是 '+nick(ally):''}</p>
+    <p>${v.spy?'闪现近身，或诱导对视后出手。':'点日月图标自动前往，留意谁在靠近。'}${ally?'<br>你的同伴是 '+nick(ally):''}</p>
     <div class="time"></div>
     ${btn('open','睁眼','primary full','id="open"')}<p>整局仅一次，闭眼时也可能遇袭。</p>`:
     `<div class="orb"></div><h2>你已出局</h2><p>请保持安静。讨论时可以旁听。</p><div class="time"></div>${solo()?btn('restart','重新练习'):''}`;
@@ -133,7 +133,7 @@ function play(){
     layout('play',true);
     panel.innerHTML=`<div class="row hud"><div id="role"></div><strong class="time"></strong><div id="points"></div></div>
     <div id="report"></div><div id="route"></div>
-    <div class="row move">${btn('step','←　左移','','data-id="-1"')}${btn('step','右移　→','','data-id="1"')}</div>
+    <div class="row move">${[[-1,'←','左'],[10,'↑','上'],[-10,'↓','下'],[1,'→','右']].map(([d,s,name])=>btn('step',s,'','data-id="'+d+'" aria-label="向'+name+'移动"')).join('')}</div>
     <div id="targets"></div><div class="row" id="focus"></div><div id="actions"></div>`;
   }
   const p=me(),opts=targets();
@@ -148,11 +148,16 @@ function play(){
   const selected=q?`${nick(q)}　${q.opened?'睁眼':'闭眼'} · ${Game.dist(q.pos,p.pos)} 格`:'点选人物';
   html($('#focus'),`<div>${selected}</div>${btn('look',q&&p.look===target?(lock?'对视中 · 断开':'取消注视'):'注视',lock?'attack compact':'compact',q?'':'disabled')}`);
   html($('#targets'),opts.map(a=>btn('target',(a.look===p.id?'◉ ':'')+nick(a),'chip '+(a.id===target?'selected':''),'data-id="'+a.id+'"')).join(''));
+  for(const b of document.querySelectorAll('.move button'))b.disabled=!Game.valid(p.pos+Number(b.dataset.id),v.players.length);
   let route='';
   if(!v.spy){
-    const lamp=Game.names[v.station/4]+'灯',d=Game.dist(p.pos,v.station);
-    route=`<strong>${d?(Game.dir(p.pos,v.station)>0?'向右 → ':'← 向左 ')+d+' 格 · '+lamp:'已到'+lamp+' · 按顺序点亮'}</strong>`;
-    html($('#actions'),`<div class="row"><div class="pattern">${v.pattern.map((a,i)=>`<span class="${i<v.progress?'done':i===v.progress?'next':''}">${marks[a]}</span>`).join('')}</div><small id="charge"></small></div><div class="row keys">${marks.map((m,i)=>btn('pulse',m,'','data-id="'+i+'" aria-label="点亮 '+m+'"')).join('')}</div>`);
+    const moon=v.station===20, dx=Game.col(v.station)-Game.col(p.pos),dy=2-Game.row(p.pos);
+    const lamp=moon?'月台':'日台';
+    const path=[dy?'↑ '+dy+' 格':'',dx?(dx>0?'→ ':'← ')+Math.abs(dx)+' 格':''].filter(Boolean).join('　');
+    route=`<strong>${path?lamp+'　'+path:'已到'+lamp+' · '+(moon?'依次点亮星符':'从 1 点到 6')}</strong>`;
+    const prompt=moon?v.pattern.map((a,i)=>`<span class="${i<v.progress?'done':i===v.progress?'next':''}">${marks[a]}</span>`).join(''):'寻找数字 '+(v.progress+1)+' / 6';
+    const keys=moon?marks:v.pattern.map((_,i)=>v.pattern.indexOf(i)+1);
+    html($('#actions'),`<div class="row"><div class="pattern ${moon?'':'digits'}">${prompt}</div><small id="charge"></small></div><div class="row keys ${moon?'':'digits'}">${keys.map((m,i)=>btn('pulse',m,!moon&&m<=v.progress?'used':'','data-id="'+i+'" aria-label="'+(moon?'点亮 ':'校准 ')+m+'"')).join('')}</div>`);
   }else{
     route=`<strong>${!q?'选中目标，闪现到对方身边':lock?'对视中 · 可以隔空出手':Game.dist(q.pos,p.pos)<=1?'已近身 · 在袭击范围内':'靠近目标，或等待对方回望'}</strong>`;
     html($('#actions'),`<div class="row">${btn('blink','闪现','','id="blink"')}${btn('strike','袭击','attack','id="strike"')}</div>`);
@@ -206,8 +211,8 @@ function clock(){
     }
   }else{
     const d=v.station!==me().pos;
-    put($('#charge'),v.taskAt>t+500?'充能 '+sec(v.taskAt)+'s'+(v.boost?' · 已加速':''):d?'请先到灯下':'已点亮 '+v.steps+' 盏');
-    for(const b of document.querySelectorAll('.keys button'))b.disabled=d||v.taskAt>t;
+    put($('#charge'),v.taskAt>t+500?'充能 '+sec(v.taskAt)+'s'+(v.boost?' · 已加速':''):d?'请先到任务点':'已点亮 '+v.steps+' 盏');
+    for(const b of document.querySelectorAll('.keys button'))b.disabled=d||v.taskAt>t||b.classList.contains('used');
   }
 }
 function quit(){
@@ -221,6 +226,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-do]');if(!b||b.disabled)return;
   const a=b.dataset.do,id=Number(b.dataset.id);
   try{
+    if(walk!==null&&a!=='step')stopMove();
     switch(a){
       case 'help':box($('#rules').innerHTML);break;
       case 'close':modal.close();break;
@@ -267,11 +273,20 @@ document.addEventListener('submit',e=>{
   e.preventDefault();
   if(e.target.id==='speak'){send('chat',{text:$('#text').value});$('#text').value='';$('#text').focus()}
 });
-function stopMove(){clearInterval(hold);hold=0}
+function stopMove(){clearInterval(hold);hold=0;walk=null}
+function walkTo(pos){
+  if(!live()||!Game.valid(pos,v.players.length))return;
+  stopMove();walk=pos;
+  const step=()=>{
+    if(!live()||modal.open||me().pos===pos)return stopMove();
+    send('step',{dir:Game.dir(me().pos,pos)});
+  };
+  hold=setInterval(step,325);step();
+}
 function move(dir){
   if(!live()||modal.open)return;
   stopMove();send('step',{dir});
-  hold=setInterval(()=>live()&&!modal.open?send('step',{dir}):stopMove(),325);
+  hold=setInterval(()=>live()&&!modal.open&&Game.valid(me().pos+dir,v.players.length)?send('step',{dir}):stopMove(),325);
 }
 document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.tagName==='INPUT'&&!e.isComposing){
@@ -279,12 +294,12 @@ document.addEventListener('keydown',e=>{
     if(a){e.preventDefault();$('[data-do="'+a+'"]').click()}return;
   }
   if(e.repeat||!live()||e.ctrlKey||e.altKey||e.metaKey||modal.open)return;
-  const d={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1}[e.code];
+  const d={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1,ArrowUp:10,KeyW:10,ArrowDown:-10,KeyS:-10}[e.code];
   if(d){e.preventDefault();move(d)}
 });
-document.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code))stopMove()});
+document.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'].includes(e.code))stopMove()});
 document.addEventListener('pointerdown',e=>{
-  const b=e.target.closest('[data-do="step"]');if(b&&e.button===0)move(+b.dataset.id);
+  const b=e.target.closest('[data-do="step"]');if(b&&!b.disabled&&e.button===0)move(+b.dataset.id);
   if(e.target===canvas){drag={x:e.clientX,y:e.clientY,path:0};canvas.setPointerCapture(e.pointerId)}
 });
 canvas.addEventListener('pointermove',e=>{
@@ -292,9 +307,11 @@ canvas.addEventListener('pointermove',e=>{
   const dx=e.clientX-drag.x;drag.path+=Math.abs(dx);drag.x=e.clientX;scene.spin(dx);
 });
 document.addEventListener('pointerup',e=>{
-  stopMove();
-  if(drag&&drag.path<9&&Math.abs(e.clientY-drag.y)<10){
-    const r=canvas.getBoundingClientRect();select(scene.pick(e.clientX-r.left,e.clientY-r.top));
+  if(!drag&&walk===null)stopMove();
+  if(drag&&live()&&drag.path<9&&Math.abs(e.clientY-drag.y)<10){
+    const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    const id=scene.pick(x,y);
+    if(id){stopMove();select(id)}else walkTo(scene.tileAt(x,y));
   }
   drag=null;
 });
@@ -308,7 +325,7 @@ setInterval(tick,105);
 function paint(t){
   requestAnimationFrame(paint);
   if(document.hidden||$('#world').hidden||t-drawAt<(live()?30:45))return;
-  drawAt=t;scene.frame(v?{...v,now:now(),target}:null,t);
+  drawAt=t;scene.frame(v?{...v,now:now(),target,walk}:null,t);
 }
 function init(){
   linkCode=location.hash.match(/^#(\d{6})$/)?.[1]||'';

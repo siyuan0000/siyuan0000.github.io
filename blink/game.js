@@ -1,8 +1,15 @@
 // One trusted browser arbitrates all actions. Views omit other players' secrets.
 const Game=(()=>{
-  const N=16, lamps=[0,4,8,12], names=['月','叶','星','焰'];
-  const wrap=n=>(n%N+N)%N, dist=(a,b)=>Math.min(wrap(a-b),wrap(b-a));
-  const dir=(a,b)=>wrap(b-a)<=8?1:-1;
+  // Cells use x + 10*y. Top corner cells touch the stations on x=0 and x=n.
+  const col=p=>p%10, row=p=>Math.floor(p/10), dirs=[-1,1,10,-10];
+  const lamps=n=>[20,20+n-1], names=['月台','日台'];
+  const valid=(p,n)=>Number.isInteger(p)&&p>=0&&row(p)<3&&col(p)<n;
+  const dist=(a,b)=>Math.abs(col(a)-col(b))+Math.abs(row(a)-row(b));
+  const dir=(a,b)=>row(a)!==row(b)?10*Math.sign(row(b)-row(a)):Math.sign(col(b)-col(a));
+  function beside(s,p,q){
+    const cost=k=>dist(k,p.pos)+s.players.filter(o=>o!==p&&o.alive&&o.pos===k).length*20;
+    return dirs.map(d=>q.pos+d).filter(k=>valid(k,s.players.length)).sort((a,b)=>cost(a)-cost(b))[0];
+  }
   const sample=a=>a[Math.floor(Math.random()*a.length)];
   const shuffle=arr=>{const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
   const clean=(n,l=8)=>typeof n==='string'?Array.from(n.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,l).join(''):'';
@@ -42,13 +49,19 @@ const Game=(()=>{
     Object.assign(s,{game:s.game+1,epoch:s.epoch+1,phase:'night',practice:!!practice,
       launch,until:launch+150000,goal:3*(n-k),lit:0,chat:[],meeting:null,events:[],winner:'',why:'',message:'',meetings:0});
     for(const [i,p] of order.entries()){
-      const spy=roles.indexOf(p)<k,pos=Math.floor(i*N/n);
+      const spy=roles.indexOf(p)<k,pos=i,goal=lamps(n)[i<n/2?0:1];
       Object.assign(p,{spy,pos,alive:true,opened:false,look:0,marked:false,deadBy:'',steps:0,
-        moveAt:0,blinkAt:0,killAt:launch+6500,taskAt:0,goal:sample(lamps.filter(x=>dist(x,pos)>=2)),
-        pattern:pattern(),progress:0,boost:false,since:0,flash:null,offlineAt:0,nextAI:launch+1100+Math.random()*6500,seen:0});
+        moveAt:0,blinkAt:0,killAt:launch+6500,taskAt:0,goal,
+        pattern:pattern(goal),progress:0,boost:false,since:0,flash:null,offlineAt:0,nextAI:launch+1100+Math.random()*6500,seen:0});
     }
   }
-  function pattern(){return Array.from({length:4},()=>Math.floor(Math.random()*4))}
+  function pattern(goal){
+    if(goal===20)return Array.from({length:5},()=>Math.floor(Math.random()*4));
+    // Each entry is the index of the next key. The label on key k is its rank.
+    const order=shuffle([0,1,2,3,4,5]);
+    if(order.every((k,i)=>k===i))order.reverse();
+    return order;
+  }
   function finish(s,winner,why){
     s.phase='end';s.winner=winner;s.why=why;s.epoch++;
   }
@@ -122,9 +135,9 @@ const Game=(()=>{
     const q=get(s,m.target);
     if(a==='report'){meeting(s,p,t);return true}
     if(a==='step'){
-      if(t<p.moveAt||![1,-1].includes(m.dir))return false;
+      if(t<p.moveAt||!dirs.includes(m.dir)||!valid(p.pos+m.dir,s.players.length))return false;
       if(p.look&&get(s,p.look).look===id)get(s,p.look).since=0;
-      p.pos=wrap(p.pos+m.dir);p.moveAt=t+260;p.progress=0;p.look=0;p.since=0;
+      p.pos+=m.dir;p.moveAt=t+260;p.progress=0;p.look=0;p.since=0;
     }else if(a==='look'){
       if(!q?.alive||q===p)return false;
       if(p.look&&get(s,p.look).look===id)get(s,p.look).since=0;
@@ -132,7 +145,7 @@ const Game=(()=>{
     }else if(a==='blink'){
       if(!p.spy||t<p.blinkAt||!q?.alive||q===p||q.spy)return false;
       if(p.look&&get(s,p.look).look===id)get(s,p.look).since=0;
-      p.pos=wrap(q.pos-dir(p.pos,q.pos));p.look=q.id;p.blinkAt=t+10500;
+      p.pos=beside(s,p,q);p.look=q.id;p.blinkAt=t+10500;
       p.moveAt=t+420;p.killAt=Math.max(p.killAt,t+950);
     }else if(a==='strike'){
       if(!p.spy||t<p.killAt||!q?.alive||q===p||q.spy)return false;
@@ -147,12 +160,12 @@ const Game=(()=>{
       eliminate(s,q,'夜间遇袭');p.killAt=t+(spies(s)===2?23500:15700);p.look=0;
       check(s,t);
     }else if(a==='pulse'){
-      if(p.spy||p.pos!==p.goal||t<p.taskAt||!Number.isInteger(m.key)||m.key<0||m.key>3)return false;
+      if(p.spy||p.pos!==p.goal||t<p.taskAt||!Number.isInteger(m.key)||m.key<0||m.key>=(p.goal===20?4:6))return false;
       if(m.key!==p.pattern[p.progress]){p.progress=0;p.taskAt=t+500;return true}
       p.taskAt=t+380;p.progress++;
-      if(p.progress===4){
-        p.steps++;s.lit++;p.progress=0;p.pattern=pattern();
-        p.goal=sample(lamps.filter(x=>dist(x,p.pos)>=4));p.taskAt=t+17000;p.boost=false;p.since=0;
+      if(p.progress===p.pattern.length){
+        p.steps++;s.lit++;p.progress=0;
+        p.goal=lamps(s.players.length).find(k=>k!==p.pos);p.pattern=pattern(p.goal);p.taskAt=t+17000;p.boost=false;p.since=0;
         check(s,t);
       }
     }else return false;
@@ -217,7 +230,7 @@ const Game=(()=>{
         else if(t>=b.blinkAt)send('blink',{target:target.id});
         else send('step',{dir:dir(b.pos,target.pos)});
       }else if(Math.random()<.35)send('look',{target:target.id});
-      else send('step',{dir:1});
+      else send('step',{dir:sample(dirs.filter(d=>valid(b.pos+d,s.players.length)))});
     }else if(!b.progress&&Math.random()<.23){
       send('look',{target:(others.find(o=>o.look===b.id)||sample(others)).id});
     }else if(b.pos!==b.goal)send('step',{dir:dir(b.pos,b.goal)});
@@ -246,5 +259,5 @@ const Game=(()=>{
     if(end)Object.assign(v,{winner:s.winner,why:s.why,events:s.events});
     return v;
   }
-  return {create,add,start,act,tick,viewFor,lobby,get,wrap,dir,dist,spies,clean,lamps,names,mutual};
+  return {create,add,start,act,tick,viewFor,lobby,get,col,row,valid,dir,dist,spies,clean,lamps,names,mutual};
 })();

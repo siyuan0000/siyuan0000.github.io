@@ -140,3 +140,12 @@ summary{cursor:pointer}
   #route{gap:0}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.move{gap:7px}
+.move button{font:700 25px/1 system-ui;padding:6px;min-height:48px}
+.move button:disabled{opacity:.32}
+.pattern.digits{font-size:15px;font-weight:700;color:var(--sun)}
+.keys.digits{gap:6px}
+.keys.digits button{font-size:20px;font-variant-numeric:tabular-nums}
+.keys .used:disabled{color:var(--mint);background:#163b43;opacity:.65;text-decoration:line-through}
+#route strong{font-variant-numeric:tabular-nums}
+@media(max-width:400px){.pattern{gap:5px;font-size:18px}#charge{font-size:12px}}

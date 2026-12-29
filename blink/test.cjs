@@ -47,7 +47,23 @@ for(let n=5;n<=8;n++){
   assert(!run(b,'blink',14000,a));
   assert(!run(b,'strike',14000,a));
   assert.throws(()=>run(b,'report'));
-  a.pos=0;bad.pos=5;
+  assert.deepEqual(Array.from(s.players,p=>p.pos).sort(),Array.from({length:n},(_,i)=>i));
+  assert.equal(Array.from({length:30},(_,i)=>i).filter(i=>G.valid(i,n)).length,n*3);
+  for(let y=0;y<3;y++)for(let x=0;x<n;x++){
+    const pos=y*10+x;
+    for(const dir of [-1,1,10,-10]){
+      const expected=dir===1?x<n-1:dir===-1?x>0:dir===10?y<2:y>0;
+      const old=a.pos;a.pos=pos;a.moveAt=0;
+      assert.equal(run(a,'step',13000,null,{dir}),expected);
+      assert.equal(a.pos,expected?pos+dir:pos);a.pos=old;
+    }
+    for(const goal of G.lamps(n)){
+      let at=pos;
+      for(let k=0;k<10&&at!==goal;k++){at+=G.dir(at,goal);assert(G.valid(at,n))}
+      assert.equal(at,goal);
+    }
+  }
+  a.pos=0;bad.pos=n-1;
   assert(run(bad,'look',15500,a));
   assert.throws(()=>run(bad,'strike',15600,a));
   assert(run(a,'look',15700,bad));assert(G.mutual(a,bad));
@@ -74,18 +90,26 @@ for(let n=5;n<=8;n++){
   const s=setup(5),[a,b]=s.players.filter(p=>!p.spy);
   const act=(p,action,more={},t=8800)=>G.act(s,p.id,{epoch:s.epoch,action,...more},t);
   act(a,'open');act(b,'open');
-  a.pos=15;assert(act(a,'step',{dir:1}));assert.equal(a.pos,0);
+  a.pos=0;assert(!act(a,'step',{dir:-1}));assert(!act(a,'step',{dir:-10}));
+  assert(!act(a,'step',{dir:11}));assert(act(a,'step',{dir:10}));assert.equal(a.pos,10);
+  assert(!act(a,'pulse',{key:a.pattern[0]}));
   assert(!act(a,'step',{dir:1}));
   a.pos=a.goal;
+  const first=a.goal;
   assert(act(a,'pulse',{key:(a.pattern[0]+1)%4},9100));
   assert.equal(a.progress,0);
   a.pattern.slice().forEach((key,i)=>assert(act(a,'pulse',{key},10000+500*i)));
   assert.equal(s.lit,1);
-  act(a,'look',{target:b.id},12000);act(b,'look',{target:a.id},12000);
-  G.tick(s,12000);G.tick(s,13600);assert(a.boost);assert.equal(a.taskAt,20500);
-  G.tick(s,15500);assert.equal(a.taskAt,20500);
+  assert.notEqual(first,a.goal);
+  assert.deepEqual([first,a.goal].sort(),[20,24]);
+  assert.equal(a.pattern.length,a.goal===20?5:6);
+  if(a.goal===24)assert.equal(new Set(a.pattern).size,6);
+  const afterBoost=a.taskAt-8000;
+  act(a,'look',{target:b.id},13000);act(b,'look',{target:a.id},13000);
+  G.tick(s,13000);G.tick(s,14600);assert(a.boost);assert.equal(a.taskAt,afterBoost);
+  G.tick(s,15500);assert.equal(a.taskAt,afterBoost);
   a.pos=a.goal;s.lit=s.goal-1;
-  a.pattern.slice().forEach((key,i)=>assert(act(a,'pulse',{key},21000+500*i)));
+  a.pattern.slice().forEach((key,i)=>assert(act(a,'pulse',{key},22000+500*i)));
   assert.equal(s.winner,'good');
 }
 {
@@ -98,7 +122,7 @@ for(let i=0;i<80;i++){
   for(let t=0;t<500000&&s.phase!=='end';t+=200)G.tick(s,t);
   assert.equal(s.phase,'end');
 }
-console.log('5–8 seats, roles, private views, cooldowns, gaze, blink, strikes, reports, voting, mute, tasks, disconnect, timeout and 80 practice rounds passed');
+console.log('3-row grid, all routes and boundaries, both stations, 5–8 seats, roles, private views, cooldowns, gaze, blink, strikes, reports, voting, mute, tasks, disconnect, timeout and 80 practice rounds passed');
 const flush=()=>new Promise(r=>setImmediate(r));
 function client(name,hash='',session=new Map()){
   const els={},events={},el=k=>els[k]||=( {innerHTML:'',textContent:'',value:'',dataset:{},focus(){},select(){},addEventListener(){},close(){this.open=false},showModal(){this.open=true},getContext(){return {}}} );
