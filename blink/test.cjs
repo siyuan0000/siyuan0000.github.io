@@ -63,12 +63,25 @@ for(let n=5;n<=8;n++){
       assert.equal(at,goal);
     }
   }
-  a.pos=0;bad.pos=n-1;
+  a.pos=0;bad.pos=n-1;a.facing=2;bad.facing=2;
+  b.pos=1;b.facing=2;
+  assert(!run(bad,'blink',15000,a));assert.equal(bad.pos,n-1);
+  assert(!run(bad,'look',15000,a));assert(!run(bad,'strike',15000,a));
+  const hidden=G.get(G.viewFor(s,bad.id),a.id);
+  for(const key of ['pos','alive','look','opened','facing','body'])assert(!(key in hidden));
+  assert(!run(c,'turn',15000,null,{dir:6}));
+  assert(!run(bad,'turn',15000,null,{dir:-1}));
+  assert(run(bad,'turn',15100,null,{dir:6}));assert.equal(bad.pos,n-1);
+  assert.equal(G.get(G.viewFor(s,bad.id),a.id).pos,0);
   assert(run(bad,'look',15500,a));
   assert.throws(()=>run(bad,'strike',15600,a));
   assert(run(a,'look',15700,bad));assert(G.mutual(a,bad));
   assert(run(bad,'strike',16000,a));assert(!a.alive);
-  assert(G.viewFor(s,b.id).players.find(p=>p.id===a.id).body);
+  assert(!G.get(G.viewFor(s,b.id),a.id).body);
+  assert(!G.viewFor(s,b.id,16001).flash);
+  assert.throws(()=>run(b,'report',16002));
+  assert(run(b,'turn',16005,null,{dir:6}));
+  assert(G.get(G.viewFor(s,b.id),a.id).body);
   assert(!run(c,'report'));assert(!run(a,'report'));assert(run(b,'report',16100));
   assert.equal(s.phase,'meeting');
   assert(!run(a,'chat',16400,null,{text:'x'}));assert(!run(a,'vote',16500,bad));
@@ -77,9 +90,12 @@ for(let n=5;n<=8;n++){
   for(const p of s.players.filter(p=>p.alive&&p!==b))assert(run(p,'vote',19000,{id:0}));
   assert.equal(s.phase,'night');assert.equal(s.until,159900);
   assert(!run(b,'open',19500));assert(run(c,'open',19500));assert.throws(()=>run(c,'report',19500));
-  assert(run(bad,'blink',40000,d));assert.equal(G.dist(bad.pos,d.pos),1);
-  assert(!run(bad,'strike',40600,d));assert(!run(bad,'blink',41000,c));
+  d.pos=n-3;c.pos=n-4;c.facing=2;
+  assert(run(bad,'step',30000,null,{dir:-1}));assert.equal(G.dist(bad.pos,d.pos),1);
+  assert(!run(bad,'step',30100,null,{dir:-1}));
+  assert(!run(bad,'strike',30600,d));assert(!run(bad,'blink',41000,c));
   assert(run(bad,'strike',42500,d));
+  assert(G.viewFor(s,c.id,42520).flash);
   assert(run(c,'report',42800));
   for(const p of s.players.filter(p=>p.alive))assert(run(p,'vote',43000,p===bad?{id:0}:bad));
   assert(!bad.alive);
@@ -105,6 +121,7 @@ for(let n=5;n<=8;n++){
   assert.equal(a.pattern.length,a.goal===20?5:6);
   if(a.goal===24)assert.equal(new Set(a.pattern).size,6);
   const afterBoost=a.taskAt-8000;
+  a.facing=G.facingTo(a.pos,b.pos);b.facing=G.facingTo(b.pos,a.pos);
   act(a,'look',{target:b.id},13000);act(b,'look',{target:a.id},13000);
   G.tick(s,13000);G.tick(s,14600);assert(a.boost);assert.equal(a.taskAt,afterBoost);
   G.tick(s,15500);assert.equal(a.taskAt,afterBoost);
@@ -116,13 +133,35 @@ for(let n=5;n<=8;n++){
   const s=setup(5);const p=s.players.find(p=>p.spy);p.online=false;G.tick(s,8000);G.tick(s,43001);
   assert.equal(s.winner,'good');
 }
+{
+  const s=setup(5),[a,b]=s.players;
+  a.opened=b.opened=true;
+  a.pos=11;b.pos=12;a.facing=2;b.facing=6;
+  const go=(p,action,args)=>G.act(s,p.id,{epoch:s.epoch,action,...args},9000);
+  assert(go(a,'look',{target:b.id}));assert(go(b,'look',{target:a.id}));
+  assert(G.mutual(a,b));
+  assert(go(a,'turn',{dir:0}));assert(!G.mutual(a,b));
+  assert(!G.get(G.viewFor(s,a.id),b.id).pos);
+  assert(go(a,'step',{dir:-1}));assert.equal(a.facing,0);
+  assert(!go(a,'step',{dir:10}));assert.equal(a.pos,10);
+  assert(go(a,'turn',{dir:2}));assert(go(a,'look',{target:b.id}));
+  assert(go(b,'step',{dir:10}));assert.equal(b.look,0);
+  for(let i=0;i<8;i++){
+    const p={pos:11,facing:i};
+    for(const [j,pos] of [21,22,12,2,1,0,10,20].entries()){
+      const delta=Math.abs(i-j);
+      assert.equal(G.inView(p,pos),delta<2||delta===7);
+    }
+    assert(G.inView(p,p.pos));
+  }
+}
 for(let i=0;i<80;i++){
   const s=setup(6,i%2?'spy':'good');assert.equal(s.players[0].spy,!!(i%2));
   s.players[0].bot=true;
   for(let t=0;t<500000&&s.phase!=='end';t+=200)G.tick(s,t);
   assert.equal(s.phase,'end');
 }
-console.log('3-row grid, all routes and boundaries, both stations, 5–8 seats, roles, private views, cooldowns, gaze, blink, strikes, reports, voting, mute, tasks, disconnect, timeout and 80 practice rounds passed');
+console.log('3-row grid, all routes and boundaries, both stations, 5–8 seats, roles, private views, cooldowns, eight headings, sight restrictions, gaze, walking only, strikes, reports, voting, mute, tasks, disconnect, timeout and 80 practice rounds passed');
 const flush=()=>new Promise(r=>setImmediate(r));
 function client(name,hash='',session=new Map()){
   const els={},events={},el=k=>els[k]||=( {innerHTML:'',textContent:'',value:'',dataset:{},focus(){},select(){},addEventListener(){},close(){this.open=false},showModal(){this.open=true},getContext(){return {}}} );
@@ -153,9 +192,12 @@ async function testClients(){
  assert(!h.run('v.players[3].online'));
  table[3]=client('友3',code,old.session);await flush();assert(table[3].run('live()&&v.me===4'));
  const spy=table.find(c=>c.run('v.spy')),[a,b]=table.filter(c=>c!==spy),id=a.run('v.me');
- await spy.click('target',id);await spy.click('blink');
+ h.run('Object.assign(Game.get(data.state,'+spy.run('v.me')+'),{pos:0,facing:0});Object.assign(Game.get(data.state,'+id+'),{pos:2});Object.assign(Game.get(data.state,'+b.run('v.me')+'),{pos:3,facing:6});changed()');await flush();
+ assert(!spy.run('targets().some(a=>a.id==='+id+')'));
+ await spy.click('turn',1);await spy.click('turn',1);
+ await spy.click('target',id);
+ spy.run("send('step',{dir:1})");await flush();
  assert.equal(spy.run('Game.dist(me().pos,player(target).pos)'),1);
- h.run('for(const p of data.state.players)p.killAt=0;changed()');await flush();
  await spy.click('strike');assert.equal(a.run('v.alive'),false);
  await b.click('report');assert(table.every(c=>c.run('v.phase==="meeting"')));
  a.run('send("chat",{text:"ghost"})');b.run('send("chat",{text:"<b>hi</b>"})');await flush();

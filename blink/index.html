@@ -7,21 +7,21 @@
 <meta name="description" content="一眼入夜 · 5–8 人在线 3D 推理游戏。点亮星灯、躲避卧底，整局只能睁眼一次。">
 <title>一眼入夜 · BLINK</title>
 <link rel="icon" href="eye.svg">
-<link rel="stylesheet" href="style.css?v=grid1">
+<link rel="stylesheet" href="style.css?v=vision1">
 <script defer src="vendor/peerjs.min.js"></script>
 <script defer src="vendor/qrcode.min.js"></script>
-<script defer src="game.js?v=grid1"></script>
-<script defer src="room.js?v=grid1"></script>
-<script defer src="scene.js?v=grid1"></script>
-<script defer src="app.js?v=grid1"></script>
+<script defer src="game.js?v=vision1"></script>
+<script defer src="room.js?v=vision1"></script>
+<script defer src="scene.js?v=vision1"></script>
+<script defer src="app.js?v=vision1"></script>
 </head>
 <body>
 <header><div class="logo"><img src="eye.svg" width="34" height="34" alt="">BLINK</div>
 <span id="status"></span>
 <button data-do="help" class="plain">玩法</button><button id="exit" data-do="leave" class="plain" hidden>退出</button></header>
 <main id="shell" class="home">
-<div id="world"><canvas id="island" aria-label="星灯岛，拖动转动视角，点选人物"></canvas>
-<button id="reset" data-do="reset" hidden aria-label="视角回正">↻</button></div>
+<div id="world"><canvas id="island" aria-label="星灯岛，滑动转头，点选视野内的人物"></canvas>
+<div id="sight" hidden><button data-do="turn" data-id="-1" aria-label="向左转头" title="左转 Q">↶</button><span id="heading">视野 ↑</span><button data-do="turn" data-id="1" aria-label="向右转头" title="右转 E">↷</button></div></div>
 <section id="panel"><noscript>请打开浏览器的 JavaScript。</noscript></section>
 </main>
 <dialog id="modal"></dialog>
@@ -29,15 +29,17 @@
 <template id="rules">
 <h2>玩法</h2>
 <h3>一整局，只能睁眼一次</h3>
-<p>5–8 人，1–2 名卧底。夜间共 150 秒。闭眼时别人看不到你的身份，但仍可袭击你。睁眼后一直能看见小岛，讨论结束也不会重新闭眼。夜间请保持安静。</p>
+<p>5–8 人，1–2 名卧底。夜间共 150 秒。闭眼时别人看不到你的身份，但仍可袭击你。睁眼后视野为前方 120° 和自己所在的格子，讨论结束也不会重新闭眼。夜间请保持安静。</p>
+<h3>移动与视野</h3>
+<p>在棋盘上朝想看的方向划一下，或用 ↶ ↷ 每次转 45°。亮区内能看见人，暗处只显示地形。走路不改变视野，能边走边回头。两种身份移动速度相同。</p>
 <h3>好人 · 点亮星灯</h3>
 <p>棋盘有三排，每人从最下排的一格出发。点空格或日月图标自动前往，也可按住方向键移动。沿虚线走到上方角格。左上月台按顺序点亮星符，右上日台从 1 点到 6。两台交替，点错或走开需重做。每完成一盏，下一盏需充能 17 秒，期间可以赶路。合计目标为开局好人数 × 3，任何好人都能多做。点满或放逐全部卧底即获胜。</p>
 <h3>对视 · 值得冒险吗？</h3>
-<p>点人选中，再点「注视」。对方也注视你时，虚线变红线。充能时保持对视 1.5 秒可省 8 秒，每盏一次。移动或取消注视可断开对视。小心，和卧底对视会被隔空袭击！</p>
+<p>点人选中，再点「注视」。对方也注视你时，虚线变红线。充能时保持对视 1.5 秒可省 8 秒，每盏一次。移动、转头或离开视野可断开对视。小心，和卧底对视会被隔空袭击！</p>
 <h3>卧底 · 伺机出手</h3>
-<p>同格、上下左右相邻，或双方对视时可以袭击。闪现能到目标身边，至少等 0.95 秒才能出手。开局有 6.5 秒保护，双卧底可互认。存活卧底达到半数，或夜间时间耗尽，卧底获胜。</p>
+<p>只能袭击视野内的玩家。同格、上下左右相邻，或双方对视时可以出手。开局有 6.5 秒保护，双卧底可互认。存活卧底达到半数，或夜间时间耗尽，卧底获胜。</p>
 <h3>报警 · 集中讨论</h3>
-<p>袭击者周围三格内，睁眼的玩家会短暂看到红色轨迹。只有睁眼且存活的人能在发现倒下的玩家后报警。夜间暂停 45 秒，存活玩家可打字或当面讨论。一人一票，超过存活人数一半才放逐，全员投完立即结算。出局后请保持沉默。</p>
-<p>横拖旋转小岛，↻ 回正。键盘可用方向键或 W A S D。房主保持页面前台，掉线请尽快原标签页刷新，离线 35 秒出局。</p>
+<p>袭击者在三格内且双方都在你的视野内时，会短暂出现红色轨迹。只有睁眼且存活的人能在看见倒下的玩家时报警。夜间暂停 45 秒，存活玩家可打字或当面讨论。一人一票，超过存活人数一半才放逐，全员投完立即结算。出局后请保持沉默。</p>
+<p>方向键或 WASD 移动，Q / E 转头。房主保持页面前台，掉线请尽快原标签页刷新，离线 35 秒出局。</p>
 </template>
 </body></html>

@@ -84,6 +84,20 @@ const Scene=(()=>{
     }
     poly(corners.map((_,i)=>at(i,y)),color);
   }
+  function sight(me,w,h){
+    const [x,,z]=cell(me.pos), a=me.facing*tau/8, edge=Game.sector;
+    const ray=(ang,r)=>project([x+sn(ang)*r*dx,.045,z-cs(ang)*r*dz]);
+    const center=ray(a,0),far=Array.from({length:33},(_,i)=>ray(a-edge+edge*i/16,9));
+    c.save();
+    path([[-w,-h],[w,-h],[w,h],[-w,h]].map(([X,Z])=>project([X,.04,Z])));c.clip();
+    const light=c.createRadialGradient(center[0],center[1],0,center[0],center[1],scale*10);
+    light.addColorStop(0,'#9dffe249');light.addColorStop(1,'#53eac816');
+    polygon([center,...far],light);
+    line([far[0],center,far.at(-1)],'#adffec94',1.4);
+    c.restore();
+    const tip=ray(a,.51),one=ray(a-.245,.34),two=ray(a+.245,.34);
+    polygon([tip,one,ray(a,.39),two],'#b6fff2');
+  }
   function ground(){
     tiles=[];stations=[];
     const w=cols*dx/2,h=dz*1.5;
@@ -104,6 +118,7 @@ const Scene=(()=>{
       slab(X,Z,dx/2-(own||goal?.12:.074),dz/2-(own||goal?.12:.074),.018,0,own?'#4b566a':tile,'#172644');
       const [cx,cy,u]=project(cell(pos,.03));
       if(!station)dot(cx,cy,u*.066,u*.05,'#7995b2');
+      if(view?.phase==='night'&&!Game.inView(me,pos))polygon(tiles.at(-1).bounds,'#060c22aa');
       if(station){
         const hot=goal?.53+.1*sn(time*3):.24;
         haze(cx,cy,u*1.48,goal?'#7fffe0':theme,hot);
@@ -111,6 +126,7 @@ const Scene=(()=>{
         line(diamond,goal?'#94ffe4':theme,1.5);
       }
     }
+    if(view?.phase==='night'&&me?.pos!=null)sight(me,w,h);
     if(view?.phase==='night'&&me?.pos!==undefined&&view.station!=null){
       const route=[me.pos];
       while(route.at(-1)!==view.station&&route.length<12)route.push(route.at(-1)+Game.dir(route.at(-1),view.station));
@@ -191,7 +207,7 @@ const Scene=(()=>{
     }
     const q=p.look?pose.get(p.look):null;
     const targetYaw=q?Math.atan2(q.x-xx,q.z-zz):angle+(home?.28*sn(p.color*3+time*.7):0);
-    const face=targetYaw;
+    const face=q||p.facing==null?targetYaw:Math.PI-p.facing*tau/8;
     const local=(a,b,d)=>[xx+a*cs(face)+d*sn(face),b+h,zz+d*cs(face)-a*sn(face)];
     const size=home?1.13:scaleBy;
     const at=(a,b,d)=>local(a*size,b*size,d*size);
@@ -253,7 +269,8 @@ const Scene=(()=>{
       if(j===0||j===cols-1)continue;
       add(pt,()=>tree(pt,.72+sn(j*9+2)*.22,j%2));
     }
-    const active=players.filter(p=>p.alive!==false||p.body);
+    const active=players.filter(p=>(!night||p.pos!=null)&&(p.alive!==false||p.body));
+    for(const id of pose.keys())if(!active.some(p=>p.id===id))pose.delete(id);
     active.forEach((p,i)=>{
       const pos=p.pos??(i+Math.floor((cols-active.length)/2)),others=active.filter(o=>o.pos===p.pos);
       const group=others.length>1&&p.pos!==undefined,idx=others.indexOf(p);
@@ -264,13 +281,18 @@ const Scene=(()=>{
       const dx1=group?(idx%span-(across-1)/2)*(span===3?.60:.91):0;
       const dz1=group?(Math.floor(idx/span)-(Math.ceil(amount/span)-1)/2)*(span===3?.86:1.25):0;
       let m=pose.get(p.id);if(!m){m={pos,x:cx,z:cz};pose.set(p.id,m)}
-      if(Game.dist(pos,m.pos)>1){m.x=cx;m.z=cz;m.glow=time}
       m.pos=pos;
       const delta=Math.min(1,Math.hypot(cx+dx1-m.x,cz+dz1-m.z)/2);
       m.x+=(cx+dx1-m.x)*(1-Math.exp(-15*dt));m.z+=(cz+dz1-m.z)*(1-Math.exp(-15*dt));
       const point=[m.x,0,m.z];
-      if(time-m.glow<.44){const [x,y,u]=project(point);haze(x,y-u,u*1.6,'#8bfffb',(.44-time+m.glow)*1.75)}
-      add(point,()=>spirit(p,point,Math.abs(sn(delta*Math.PI))*.25,home,labels,scaleBy));
+      add(point,()=>{
+        spirit(p,point,Math.abs(sn(delta*Math.PI))*.25,home,labels,scaleBy);
+        if(night&&p.alive&&p.opened){
+          const a=p.facing*tau/8;
+          const arrow=(ang,r)=>project([m.x+sn(ang)*r*scaleBy,.03,m.z-cs(ang)*r*scaleBy]);
+          polygon([arrow(a,1.01),arrow(a-.235,.72),arrow(a,.79),arrow(a+.235,.72)],p.id===v.me?'#fff3bd':COLORS[p.color]);
+        }
+      });
     });
     if(night)for(const p of active.filter(p=>p.alive&&p.look)){
       const a=pose.get(p.id),b=pose.get(p.look);if(!b)continue;

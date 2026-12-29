@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s),panel=$('#panel'),shell=$('#shell'),modal=$('#modal'),canvas=$('#island');
-const scene=Scene.make(canvas), storage='blink2';
+const scene=Scene.make(canvas), storage='blink3';
 let data=null,net=null,v=null,target=0,offset=0,walk=null,lastMessage='',hold=0,toastTimer,linkCode='',drag,drawAt=0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>Date.now()+offset, player=id=>Game.get(v,id), me=()=>player(v.me);
@@ -23,7 +23,7 @@ function store(){
 }
 function layout(key,world=false){
   if(shell.className!==key){stopMove();scene.reset();window.scrollTo(0,0)}
-  shell.className=key;$('#world').hidden=!world;$('#reset').hidden=key!=='play';
+  shell.className=key;$('#world').hidden=!world;$('#sight').hidden=key!=='play';
   $('#exit').hidden=!data;
 }
 function home(){
@@ -45,7 +45,7 @@ function nameInput(optional=false){
 }
 function choose(){
   const n=nameInput(true);
-  box(`<h2>单人练习</h2><p>${esc(n)} 和 5 位电脑玩家一起上岛。</p><div class="stack">${btn('good','好人　·　点灯找卧底','primary')}${btn('spy','卧底　·　闪现和对视','attack')}</div>`);
+  box(`<h2>单人练习</h2><p>${esc(n)} 和 5 位电脑玩家一起上岛。</p><div class="stack">${btn('good','好人　·　点灯找卧底','primary')}${btn('spy','卧底　·　近身和对视','attack')}</div>`);
 }
 function practice(as,n){
   modal.close();
@@ -116,7 +116,7 @@ function sleeping(){
   const ally=v.players.find(p=>p.spy&&p.id!==v.me);
   panel.innerHTML=v.alive?`<div class="closedEye"><svg viewBox="0 0 200 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M26 35 Q100 116 174 35 M54 60l-11 15m39-4-4 17m40-17 4 17m24-28 11 15"/></svg></div>
     <h2>你是<span class="${v.spy?'red':'mint'}">${role(v)}</span></h2>
-    <p>${v.spy?'闪现近身，或诱导对视后出手。':'点日月图标自动前往，留意谁在靠近。'}${ally?'<br>你的同伴是 '+nick(ally):''}</p>
+    <p>${v.spy?'走近目标，或诱导对视后出手。':'点日月图标自动前往，留意谁在靠近。'}${ally?'<br>你的同伴是 '+nick(ally):''}</p>
     <div class="time"></div>
     ${btn('open','睁眼','primary full','id="open"')}<p>整局仅一次，闭眼时也可能遇袭。</p>`:
     `<div class="orb"></div><h2>你已出局</h2><p>请保持安静。讨论时可以旁听。</p><div class="time"></div>${solo()?btn('restart','重新练习'):''}`;
@@ -126,6 +126,11 @@ function html(el,content){
 }
 function targets(){
   return v.players.filter(p=>p.alive&&p.id!==v.me&&!(v.spy&&p.spy));
+}
+const headings=['↑','↗','→','↘','↓','↙','←','↖'];
+function turn(dir){
+  if(!live()||modal.open)return;
+  send('turn',{dir:(dir+8)%8});
 }
 const marks=['◆','●','▲','✦'];
 function play(){
@@ -137,6 +142,7 @@ function play(){
     <div id="targets"></div><div class="row" id="focus"></div><div id="actions"></div>`;
   }
   const p=me(),opts=targets();
+  $('#heading').textContent='视野 '+headings[p.facing];
   if(!opts.some(q=>q.id===target))target=0;
   const q=player(target),lock=q&&Game.mutual(p,q);
   const ally=v.players.find(a=>a.spy&&a.id!==v.me);
@@ -145,7 +151,7 @@ function play(){
   const fallen=v.players.filter(a=>a.body);
   html($('#report'),fallen.length?btn('report','报警　·　'+fallen.map(a=>esc(a.name)).join('、')+' 倒下了','attack full'):'');
   const looking=opts.filter(a=>a.look===p.id);
-  const selected=q?`${nick(q)}　${q.opened?'睁眼':'闭眼'} · ${Game.dist(q.pos,p.pos)} 格`:'点选人物';
+  const selected=q?`${nick(q)}　${q.opened?'睁眼':'闭眼'} · ${Game.dist(q.pos,p.pos)} 格`:opts.length?'点选视野内的人':'转头寻找玩家';
   html($('#focus'),`<div>${selected}</div>${btn('look',q&&p.look===target?(lock?'对视中 · 断开':'取消注视'):'注视',lock?'attack compact':'compact',q?'':'disabled')}`);
   html($('#targets'),opts.map(a=>btn('target',(a.look===p.id?'◉ ':'')+nick(a),'chip '+(a.id===target?'selected':''),'data-id="'+a.id+'"')).join(''));
   for(const b of document.querySelectorAll('.move button'))b.disabled=!Game.valid(p.pos+Number(b.dataset.id),v.players.length);
@@ -159,10 +165,10 @@ function play(){
     const keys=moon?marks:v.pattern.map((_,i)=>v.pattern.indexOf(i)+1);
     html($('#actions'),`<div class="row"><div class="pattern ${moon?'':'digits'}">${prompt}</div><small id="charge"></small></div><div class="row keys ${moon?'':'digits'}">${keys.map((m,i)=>btn('pulse',m,!moon&&m<=v.progress?'used':'','data-id="'+i+'" aria-label="'+(moon?'点亮 ':'校准 ')+m+'"')).join('')}</div>`);
   }else{
-    route=`<strong>${!q?'选中目标，闪现到对方身边':lock?'对视中 · 可以隔空出手':Game.dist(q.pos,p.pos)<=1?'已近身 · 在袭击范围内':'靠近目标，或等待对方回望'}</strong>`;
-    html($('#actions'),`<div class="row">${btn('blink','闪现','','id="blink"')}${btn('strike','袭击','attack','id="strike"')}</div>`);
+    route=`<strong>${!q?'转头观察，走近目标':lock?'对视中 · 可以隔空出手':Game.dist(q.pos,p.pos)<=1?'已近身 · 在袭击范围内':'靠近目标，或等待对方回望'}</strong>`;
+    html($('#actions'),`<div class="row">${btn('strike','袭击','attack','id="strike"')}</div>`);
   }
-  html($('#route'),route+`<small>${looking.length?looking.map(nick).join('、')+' 正注视你':p.look?'你在注视 '+nick(player(p.look)):v.spy?'移动会断开注视':'对视可加速充能，也可能遇袭'}</small>`);
+  html($('#route'),route+`<small>${looking.length?looking.map(nick).join('、')+' 正注视你':p.look?'你在注视 '+nick(player(p.look)):v.spy?'移动或转头会断开注视':'对视可加速充能，也可能遇袭'}</small>`);
 }
 function meeting(){
   if(shell.className!=='meeting'){
@@ -205,10 +211,9 @@ function clock(){
   }
   if(v.spy){
     const q=player(target);
-    for(const [id,at,s] of [['blink',v.blinkAt,'闪现'],['strike',v.killAt,'袭击']]){
-      const b=$('#'+id);b.disabled=at>t||!q||id==='strike'&&Game.dist(me().pos,q.pos)>1&&!Game.mutual(me(),q);
-      put(b,s+(at>t?' '+sec(at)+'s':''));
-    }
+    const b=$('#strike');
+    b.disabled=v.killAt>t||!q||Game.dist(me().pos,q.pos)>1&&!Game.mutual(me(),q);
+    put(b,'袭击'+(v.killAt>t?' '+sec(v.killAt)+'s':''));
   }else{
     const d=v.station!==me().pos;
     put($('#charge'),v.taskAt>t+500?'充能 '+sec(v.taskAt)+'s'+(v.boost?' · 已加速':''):d?'请先到任务点':'已点亮 '+v.steps+' 盏');
@@ -226,7 +231,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-do]');if(!b||b.disabled)return;
   const a=b.dataset.do,id=Number(b.dataset.id);
   try{
-    if(walk!==null&&a!=='step')stopMove();
+    if(walk!==null&&a!=='step'&&a!=='turn')stopMove();
     switch(a){
       case 'help':box($('#rules').innerHTML);break;
       case 'close':modal.close();break;
@@ -258,9 +263,9 @@ document.addEventListener('click',async e=>{
       case 'count':if(host()&&v.phase==='lobby'){data.state.count=id;changed()}break;
       case 'lobby':if(host()&&v.phase==='end'){Game.lobby(data.state);changed()}break;
       case 'start':if(host()){Game.start(data.state);changed()}break;
-      case 'reset':scene.reset();break;
+      case 'turn':if(live())turn(me().facing+id);break;
       case 'target':select(id);break;
-      case 'look':case 'strike':case 'blink':send(a,{target});break;
+      case 'look':case 'strike':send(a,{target});break;
       case 'step':if(!e.detail)send(a,{dir:id});break;
       case 'pulse':send(a,{key:id});break;
       case 'open':case 'report':send(a);break;
@@ -294,19 +299,29 @@ document.addEventListener('keydown',e=>{
     if(a){e.preventDefault();$('[data-do="'+a+'"]').click()}return;
   }
   if(e.repeat||!live()||e.ctrlKey||e.altKey||e.metaKey||modal.open)return;
+  if(e.code==='KeyQ'||e.code==='KeyE'){e.preventDefault();turn(me().facing+(e.code==='KeyQ'?-1:1));return}
   const d={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1,ArrowUp:10,KeyW:10,ArrowDown:-10,KeyS:-10}[e.code];
   if(d){e.preventDefault();move(d)}
 });
 document.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'].includes(e.code))stopMove()});
 document.addEventListener('pointerdown',e=>{
   const b=e.target.closest('[data-do="step"]');if(b&&!b.disabled&&e.button===0)move(+b.dataset.id);
-  if(e.target===canvas){drag={x:e.clientX,y:e.clientY,path:0};canvas.setPointerCapture(e.pointerId)}
+  if(e.target===canvas){drag={x:e.clientX,y:e.clientY,lastX:e.clientX,path:0,pointer:e.pointerId};canvas.setPointerCapture(e.pointerId)}
 });
 canvas.addEventListener('pointermove',e=>{
-  if(!drag)return;
-  const dx=e.clientX-drag.x;drag.path+=Math.abs(dx);drag.x=e.clientX;scene.spin(dx);
+  if(!drag||e.pointerId!==drag.pointer)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  drag.path=Math.max(drag.path,Math.hypot(dx,dy));
+  if(live()){
+    if(Math.hypot(dx,dy)>14){
+      const dir=(Math.round(Math.atan2(dx,-dy)*4/Math.PI)+8)%8;
+      if(dir!==drag.dir){drag.dir=dir;turn(dir)}
+    }
+  }else scene.spin(e.clientX-drag.lastX);
+  drag.lastX=e.clientX;
 });
 document.addEventListener('pointerup',e=>{
+  if(drag&&drag.pointer!==e.pointerId)return;
   if(!drag&&walk===null)stopMove();
   if(drag&&live()&&drag.path<9&&Math.abs(e.clientY-drag.y)<10){
     const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;

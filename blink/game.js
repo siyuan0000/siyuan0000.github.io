@@ -6,9 +6,19 @@ const Game=(()=>{
   const valid=(p,n)=>Number.isInteger(p)&&p>=0&&row(p)<3&&col(p)<n;
   const dist=(a,b)=>Math.abs(col(a)-col(b))+Math.abs(row(a)-row(b));
   const dir=(a,b)=>row(a)!==row(b)?10*Math.sign(row(b)-row(a)):Math.sign(col(b)-col(a));
-  function beside(s,p,q){
-    const cost=k=>dist(k,p.pos)+s.players.filter(o=>o!==p&&o.alive&&o.pos===k).length*20;
-    return dirs.map(d=>q.pos+d).filter(k=>valid(k,s.players.length)).sort((a,b)=>cost(a)-cost(b))[0];
+  // Eight headings clockwise from the top row. Range is the full board.
+  const sector=Math.PI/3;
+  const bearing=(a,b)=>Math.atan2(col(b)-col(a),row(b)-row(a));
+  const facingTo=(a,b)=>(Math.round(bearing(a,b)/(Math.PI/4))+8)%8;
+  const inView=(p,pos)=>p.pos===pos||Math.cos(bearing(p.pos,pos)-p.facing*Math.PI/4)>=Math.cos(sector)-1e-9;
+  const sees=(p,q)=>p.alive&&p.opened&&inView(p,q.pos);
+  function release(s,p){
+    const q=get(s,p.look);
+    if(q?.look===p.id)q.since=0;
+    p.look=0;p.since=0;
+  }
+  function checkLooks(s){
+    for(const a of s.players)if(a.look&&!sees(a,get(s,a.look)))release(s,a);
   }
   const sample=a=>a[Math.floor(Math.random()*a.length)];
   const shuffle=arr=>{const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -51,7 +61,7 @@ const Game=(()=>{
     for(const [i,p] of order.entries()){
       const spy=roles.indexOf(p)<k,pos=i,goal=lamps(n)[i<n/2?0:1];
       Object.assign(p,{spy,pos,alive:true,opened:false,look:0,marked:false,deadBy:'',steps:0,
-        moveAt:0,blinkAt:0,killAt:launch+6500,taskAt:0,goal,
+        moveAt:0,facing:i<n/2?1:7,killAt:launch+6500,taskAt:0,goal,
         pattern:pattern(goal),progress:0,boost:false,since:0,flash:null,offlineAt:0,nextAI:launch+1100+Math.random()*6500,seen:0});
     }
   }
@@ -76,10 +86,10 @@ const Game=(()=>{
     p.alive=false;p.deadBy=why;p.look=0;p.progress=0;
     for(const a of s.players)if(a.look===p.id)a.look=0;
   }
-  const mutual=(a,b)=>a.look===b.id&&b.look===a.id&&a.opened&&b.opened;
+  const mutual=(a,b)=>a.look===b.id&&b.look===a.id&&sees(a,b)&&sees(b,a);
   function meeting(s,p,t){
     const dead=s.players.filter(q=>!q.alive&&!q.marked);
-    if(!dead.length)fail('暂时没有可报告的现场');
+    if(!dead.some(q=>sees(p,q)))fail('视野内没有可报告的现场');
     dead.forEach(q=>q.marked=true);
     s.phase='meeting';s.epoch++;s.meetings++;
     s.meeting={reporter:p.id,dead:dead.map(d=>d.id),remaining:s.until-t,t0:t,ballots:{}};
@@ -99,7 +109,7 @@ const Game=(()=>{
     s.events.push(s.message);
     for(const p of s.players){
       p.marked=!p.alive;p.seen=0;p.since=0;p.nextAI=t+1600+Math.random()*2800;
-      for(const key of ['killAt','moveAt','taskAt','blinkAt'])p[key]=Math.max(t,p[key]+t-m.t0);
+      for(const key of ['killAt','moveAt','taskAt'])p[key]=Math.max(t,p[key]+t-m.t0);
       p.killAt=Math.max(p.killAt,t+3400);
     }
     s.meeting=null;s.phase='night';s.epoch++;s.until=t+m.remaining;s.noticeUntil=t+5500;
@@ -136,23 +146,26 @@ const Game=(()=>{
     if(a==='report'){meeting(s,p,t);return true}
     if(a==='step'){
       if(t<p.moveAt||!dirs.includes(m.dir)||!valid(p.pos+m.dir,s.players.length))return false;
-      if(p.look&&get(s,p.look).look===id)get(s,p.look).since=0;
-      p.pos+=m.dir;p.moveAt=t+260;p.progress=0;p.look=0;p.since=0;
+      release(s,p);
+      p.pos+=m.dir;p.moveAt=t+260;p.progress=0;
+      checkLooks(s);
+    }else if(a==='turn'){
+      if(!Number.isInteger(m.dir)||m.dir<0||m.dir>7||p.facing===m.dir)return false;
+      release(s,p);p.facing=m.dir;
     }else if(a==='look'){
-      if(!q?.alive||q===p)return false;
-      if(p.look&&get(s,p.look).look===id)get(s,p.look).since=0;
-      p.since=0;p.look=p.look===q.id?0:q.id;
-    }else if(a==='blink'){
-      if(!p.spy||t<p.blinkAt||!q?.alive||q===p||q.spy)return false;
-      if(p.look&&get(s,p.look).look===id)get(s,p.look).since=0;
-      p.pos=beside(s,p,q);p.look=q.id;p.blinkAt=t+10500;
-      p.moveAt=t+420;p.killAt=Math.max(p.killAt,t+950);
+      if(!q?.alive||q===p||!sees(p,q))return false;
+      const cancel=p.look===q.id;
+      release(s,p);
+      if(!cancel){
+        if(q.pos!==p.pos)p.facing=facingTo(p.pos,q.pos);
+        p.look=q.id;
+      }
     }else if(a==='strike'){
-      if(!p.spy||t<p.killAt||!q?.alive||q===p||q.spy)return false;
+      if(!p.spy||t<p.killAt||!q?.alive||q===p||q.spy||!sees(p,q))return false;
       const locked=mutual(p,q);
       if(!locked&&dist(p.pos,q.pos)>1)fail('需要相邻或双方对视');
       for(const w of living(s)){
-        if(w===q||!w.opened||dist(w.pos,p.pos)>3)continue;
+        if(w===q||!sees(w,p)||!sees(w,q)||dist(w.pos,p.pos)>3)continue;
         w.flash={from:p.pos,to:q.pos,until:t+1200};
         if(!w.spy)w.seen=p.id;
       }
@@ -220,19 +233,23 @@ const Game=(()=>{
       return;
     }
     if(!b.opened){send('open');return}
-    if(!b.spy&&s.players.some(p=>!p.alive&&!p.marked)&&Math.random()<.24){send('report');return}
+    if(!b.spy&&s.players.some(p=>!p.alive&&!p.marked&&sees(b,p))&&Math.random()<.55){send('report');return}
+    const visible=others.filter(o=>sees(b,o));
     if(b.spy){
-      const targets=others.filter(x=>!x.spy);
-      const target=targets.find(x=>x.id===b.look)||sample(targets);
-      if(!target)return;
-      if(t>=b.killAt){
-        if(dist(b.pos,target.pos)<=1||mutual(b,target))send('strike',{target:target.id});
-        else if(t>=b.blinkAt)send('blink',{target:target.id});
-        else send('step',{dir:dir(b.pos,target.pos)});
-      }else if(Math.random()<.35)send('look',{target:target.id});
-      else send('step',{dir:sample(dirs.filter(d=>valid(b.pos+d,s.players.length)))});
-    }else if(!b.progress&&Math.random()<.23){
-      send('look',{target:(others.find(o=>o.look===b.id)||sample(others)).id});
+      const targets=visible.filter(x=>!x.spy).sort((x,y)=>dist(b.pos,x.pos)-dist(b.pos,y.pos));
+      const target=targets.find(x=>mutual(b,x))||targets[0];
+      if(!target){
+        send('turn',{dir:(b.facing+2)%8});b.nextAI=t+550;return;
+      }
+      const gap=dist(b.pos,target.pos);
+      if(t>=b.killAt&&(gap<=1||mutual(b,target)))send('strike',{target:target.id});
+      else if(gap>1&&(!b.look||t>=b.killAt)&&Math.random()<.84){
+        send('step',{dir:dir(b.pos,target.pos)});b.nextAI=t+475;
+      }else if(!b.look)send('look',{target:target.id});
+      else if(Math.random()<.3)send('turn',{dir:(b.facing+1)%8});
+    }else if(!b.progress&&Math.random()<.18){
+      if(visible.length&&Math.random()<.55)send('look',{target:(visible.find(o=>o.look===b.id)||sample(visible)).id});
+      else send('turn',{dir:(b.facing+2)%8});
     }else if(b.pos!==b.goal)send('step',{dir:dir(b.pos,b.goal)});
     else if(t>=b.taskAt)send('pulse',{key:b.pattern[b.progress]});
   }
@@ -243,8 +260,13 @@ const Game=(()=>{
     v.players=s.players.map(q=>{
       const pub={id:q.id,name:q.name,color:q.color,bot:q.bot,online:q.online};
       if(s.phase==='lobby')return pub;
-      if(see||end)Object.assign(pub,{pos:q.pos,look:q.look,opened:q.opened,body:!q.alive&&!q.marked});
-      if(!night||see||p===q)pub.alive=q.alive;
+      const visible=see&&(q.alive||!q.marked)&&sees(p,q);
+      if(visible||end){
+        const watched=q.look&&get(s,q.look);
+        Object.assign(pub,{pos:q.pos,facing:q.opened?q.facing:undefined,
+          look:watched&&(end||sees(p,watched))?q.look:0,opened:q.opened,body:!q.alive&&!q.marked});
+      }
+      if(!night||visible||p===q)pub.alive=q.alive;
       if(end||q===p||p.spy&&q.spy)pub.spy=q.spy;
       if(end)Object.assign(pub,{steps:q.steps,deadBy:q.deadBy});
       if(m)pub.voted=Object.hasOwn(m.ballots,q.id);
@@ -252,12 +274,12 @@ const Game=(()=>{
     });
     if(s.phase==='lobby')return v;
     Object.assign(v,{lit:s.lit,goal:s.goal,launch:s.launch,until:s.until,opened:p.opened,alive:p.alive,spy:p.spy,meetings:s.meetings});
-    if(see&&p.flash?.until>t)v.flash=p.flash;
-    if(see)Object.assign(v,p.spy?{killAt:p.killAt,blinkAt:p.blinkAt}:{pattern:p.pattern.slice(),progress:p.progress,station:p.goal,steps:p.steps,taskAt:p.taskAt,boost:p.boost});
+    if(see&&p.flash?.until>t&&inView(p,p.flash.from)&&inView(p,p.flash.to))v.flash=p.flash;
+    if(see)Object.assign(v,p.spy?{killAt:p.killAt}:{pattern:p.pattern.slice(),progress:p.progress,station:p.goal,steps:p.steps,taskAt:p.taskAt,boost:p.boost});
     if(m)Object.assign(v,{reporter:m.reporter,dead:m.dead,chat:s.chat,myVote:m.ballots[id]});
     if(night&&s.noticeUntil>t)v.message=s.message;
     if(end)Object.assign(v,{winner:s.winner,why:s.why,events:s.events});
     return v;
   }
-  return {create,add,start,act,tick,viewFor,lobby,get,col,row,valid,dir,dist,spies,clean,lamps,names,mutual};
+  return {create,add,start,act,tick,viewFor,lobby,get,col,row,valid,dir,dist,sector,inView,facingTo,spies,clean,lamps,names,mutual};
 })();
