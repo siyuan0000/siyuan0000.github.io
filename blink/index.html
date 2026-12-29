@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080e21">
+<meta name="description" content="一眼入夜 · 5–8 人在线 3D 推理游戏。点亮星灯、躲避卧底，整局只能睁眼一次。">
+<title>一眼入夜 · BLINK</title>
+<link rel="icon" href="eye.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="vendor/peerjs.min.js"></script>
+<script defer src="vendor/qrcode.min.js"></script>
+<script defer src="game.js"></script>
+<script defer src="room.js"></script>
+<script defer src="scene.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="logo"><img src="eye.svg" width="34" height="34" alt="">BLINK</div>
+<span id="status"></span>
+<button data-do="help" class="plain">玩法</button><button id="exit" data-do="leave" class="plain" hidden>退出</button></header>
+<main id="shell" class="home">
+<div id="world"><canvas id="island" aria-label="星灯岛，拖动转动视角，点选人物"></canvas>
+<button id="reset" data-do="reset" hidden aria-label="视角回正">↻</button></div>
+<section id="panel"><noscript>请打开浏览器的 JavaScript。</noscript></section>
+</main>
+<dialog id="modal"></dialog>
+<div id="toast" role="status" hidden></div>
+<template id="rules">
+<h2>玩法</h2>
+<h3>一整局，只能睁眼一次</h3>
+<p>5–8 人，1–2 名卧底。夜间共 150 秒。闭眼时别人看不到你的身份，但仍可袭击你。睁眼后一直能看见小岛，讨论结束也不会重新闭眼。夜间请保持安静。</p>
+<h3>好人 · 点亮星灯</h3>
+<p>按住左右键沿环岛移动，到指定灯下，依次点亮四个符号。每完成一盏，下一盏需充能 17 秒，期间可以赶路。合计目标为开局好人数 × 3，任何好人都能多做。点满或放逐全部卧底即获胜。</p>
+<h3>对视 · 值得冒险吗？</h3>
+<p>点人选中，再点「注视」。对方也注视你时，虚线变红线。充能时保持对视 1.5 秒可省 8 秒，每盏一次。移动或取消注视可断开对视。小心，和卧底对视会被隔空袭击！</p>
+<h3>卧底 · 伺机出手</h3>
+<p>同格、相邻，或双方对视时可以袭击。闪现能到目标身边，至少等 0.95 秒才能出手。开局有 6.5 秒保护，双卧底可互认。存活卧底达到半数，或夜间时间耗尽，卧底获胜。</p>
+<h3>报警 · 集中讨论</h3>
+<p>袭击者周围三格内，睁眼的玩家会短暂看到红色轨迹。只有睁眼且存活的人能在发现倒下的玩家后报警。夜间暂停 45 秒，存活玩家可打字或当面讨论。一人一票，超过存活人数一半才放逐，全员投完立即结算。出局后请保持沉默。</p>
+<p>横拖旋转小岛，↻ 回正。键盘可用 ← → 或 A D。房主保持页面前台，掉线请尽快原标签页刷新，离线 35 秒出局。</p>
+</template>
+</body></html>
