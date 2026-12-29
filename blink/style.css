@@ -206,3 +206,7 @@ summary{cursor:pointer}
  .play #route{gap:0}
  .play #panel{min-width:0}
 }
+#targets .chip small{font-size:11px;letter-spacing:0}
+#targets .pinned{box-shadow:inset 0 -3px var(--mint)}
+#toast{top:max(5px,env(safe-area-inset-top));font-size:13px}
+

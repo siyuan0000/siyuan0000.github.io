@@ -209,6 +209,13 @@ async function testClients(){
  assert(table.every(c=>c.run('v.phase==="end"&&v.winner==="good"')));
  await h.click('lobby');assert(table.every(c=>c.run('v.phase==="lobby"')));
  const p=client('solo');await p.click('solo');await p.click('spy');await p.click('open');assert(p.run('v.spy&&live()'));
+ p.run('const seats=data.state.players;Object.assign(seats[0],{pos:0,facing:2});for(const q of seats.slice(1))q.pos=5;seats[4].pos=0;changed()');
+ assert.equal(p.run('target'),5);
+ assert.match(p.el('#targets').innerHTML,/同格/);
+ await p.click('target',2);
+ p.run('seats[4].pos=1;changed()');assert.equal(p.run('target'),2);
+ await p.click('target',2);assert.equal(p.run('target'),5);
+ p.run('seats[4].pos=20;changed()');assert.notEqual(p.run('target'),5);
  const good=client('练习');
  good.run('let fakeNow=Date.now();Date.now=()=>fakeNow');
  await good.click('solo');await good.click('good');

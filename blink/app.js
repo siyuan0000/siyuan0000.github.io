@@ -9,7 +9,7 @@ const role=p=>p.spy?'卧底':'好人',tag=p=>`<span class="badge ${p.spy?'bad':'
 const nick=p=>`<b style="color:${COLORS[p.color]}">${esc(p.name)}</b>`;
 const btn=(a,s,cl='',extra='')=>`<button data-do="${a}" class="${cl}" ${extra}>${s}</button>`;
 const field=(id,placeholder,val='',len=8,extra='')=>`<input id="${id}" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(val)}" maxlength="${len}" ${extra}>`;
-let plan=null,aim=null,peekUntil=0,replay=null;
+let plan=null,aim=null,peekUntil=0,replay=null,pinned=0,pressedId=0;
 const playing=()=>v?.phase==='night'&&v.alive;
 const planning=()=>playing()&&!live()&&!v.closeAt;
 const canFace=()=>live()||planning();
@@ -86,14 +86,14 @@ function apply(next){
   const reset=v?.epoch!==next.epoch;
   const opening=next.phase==='night'&&next.alive&&next.opened&&(reset||!v?.opened);
   if(reset){
-    modal.close();stopMove();target=0;lastMessage='';plan=aim=null;peekUntil=0;replay=null;
+    modal.close();stopMove();target=0;lastMessage='';plan=aim=null;peekUntil=0;replay=null;pinned=pressedId=0;
     clearTimeout(toastTimer);$('#toast').hidden=true;
   }else if(next.phase==='night'&&next.alive){
     if(next.boost&&!v.boost)note('对视成功 · 已加速，转头可断开');
     if(next.notes[0]&&next.notes[0]!==v.notes[0])note(next.notes[0]);
     if(next.opened&&v.opened&&next.progress===0&&next.taskAt>v.taskAt&&next.taskAt-next.now===420)note('顺序不对，再试一次');
   }
-  if(!next.opened){stopMove();target=0}
+  if(!next.opened){stopMove();target=pinned=pressedId=0}
   v=next;offset=v.now-Date.now();data.started=true;store();
   if(v.phase==='lobby')lobby();
   if(v.phase==='night'){
@@ -165,13 +165,25 @@ function play(){
   const p=me(),opts=targets(),on=live(),before=planning(),lamp=v.station===20?'月台':'日台';
   $('#heading').textContent=(before?'预瞄 ':on?'视野 ':'听风 ')+headings[aim??p.facing];
   for(const b of document.querySelectorAll('#sight button'))b.disabled=!canFace();
-  if(!opts.some(q=>q.id===target))target=0;
-  if(!target)target=opts.find(q=>p.look===q.id)?.id||opts.find(q=>Game.dist(p.pos,q.pos)<=1)?.id||opts[0]?.id||0;
+  if(!opts.some(q=>q.id===pinned))pinned=0;
+  // Retain an explicit selection. Otherwise prefer mutual gaze, then closest.
+  const rank=q=>q.spy?100:v.since&&q.id===p.look?-1:Game.dist(p.pos,q.pos);
+  const previous=target;
+  target=pinned||opts.slice().sort((a,b)=>rank(a)-rank(b)||Number(b.id===target)-Number(a.id===target))[0]?.id||0;
   html($('#points'),'✦ '+v.lit+' / '+v.goal);
   const fallen=v.players.filter(a=>a.body);
   html($('#report'),on&&fallen.length?btn('report','报警 · '+fallen.map(a=>esc(a.name)).join('、')+' 倒下了','attack compact'):'');
   if(on){
-    html($('#targets'),opts.length?opts.map(a=>btn('target',(a.opened?'◉ ':'○ ')+nick(a),'chip '+(a.id===target?'selected':''),'data-id="'+a.id+'"')).join(''):'<small>滑动棋盘转头 · 点空格走过去</small>');
+    const strip=$('#targets');
+    html(strip,opts.length?opts.map(a=>{
+      const gap=Game.dist(p.pos,a.pos);
+      return btn('target',(a.opened?'◉ ':'○ ')+nick(a)+' <small>'+(gap?gap+'格':'同格')+'</small>',
+        'chip '+(a.id===target?'selected':'')+(a.id===pinned?' pinned':''),'data-id="'+a.id+'"');
+    }).join(''):'<small>滑动棋盘转头 · 点空格走过去</small>');
+    if(previous!==target&&target){
+      const active=$('#targets .selected');
+      if(active)strip.scrollLeft=active.offsetLeft-strip.offsetLeft-(strip.clientWidth-active.offsetWidth)/2;
+    }
     html($('#focus'),btn('go','去'+lamp,'primary',p.pos===v.station?'disabled':'')+
       btn('wave',v.wave?'回望':'招手','','id="wave"')+btn(v.spy?'strike':'record',v.spy?'出手':'记下','','id="skill"'));
   }else{
@@ -285,7 +297,7 @@ function quit(){
 }
 function select(id){
   if(!live()||!targets().some(p=>p.id===id))return;
-  target=id;play();clock();
+  pinned=pinned===id?0:id;target=id;play();clock();
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-do]');if(!b||b.disabled)return;
@@ -334,13 +346,18 @@ document.addEventListener('click',async e=>{
       case 'target':select(id);break;
       case 'wave':
         if(v.wave){
-          target=v.wave.id;
+          pinned=target=v.wave.id;
           if(player(target)?.alive)send('look',{target});else turn(v.wave.dir);
           play();clock();
         }
         else if(target){send('wave',{target});note('已招手 · 对方睁眼时能看到邀请')}
         break;
-      case 'record':case 'strike':send(a,{target});break;
+      case 'record':case 'strike':{
+        // A different player may move into range between touch-down and release.
+        const chosen=e.detail&&pressedId?pressedId:target;pressedId=0;
+        if(chosen!==target){note('目标已变化，请重新选择');break}
+        send(a,{target:chosen});break;
+      }
       case 'step':if(planning())prepare((plan??me().pos)+id);else if(!e.detail)send(a,{dir:id});break;
       case 'listen':case 'pulse':send(a,{key:id});break;
       case 'open':case 'report':send(a);break;
@@ -377,6 +394,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'].includes(e.code))stopMove()});
 document.addEventListener('pointerdown',e=>{
+  pressedId=e.target.closest('#skill')?target:0;
   const b=e.target.closest('[data-do="step"]');if(b&&!b.disabled&&e.button===0)move(+b.dataset.id);
   if(e.target===canvas){drag={x:e.clientX,y:e.clientY,lastX:e.clientX,path:0,pointer:e.pointerId};canvas.setPointerCapture(e.pointerId)}
 });
